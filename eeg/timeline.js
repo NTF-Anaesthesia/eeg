@@ -33,7 +33,8 @@ function tlTick(){if(TL.busy||document.readyState==='loading')return;if(TL.t0==n
  if(simT>TL.max)TL.max=simT;const now=performance.now();if(!(now-TL._d<250)){TL._d=now;tlDraw();}}
 // run the simulation on by `secs` seconds of simulated time, in 1 s steps (no screen updates in between)
 function tlRun(secs){for(let s=0;s<secs;s++){const need=Math.floor((simT+1)*FS)-Math.floor(simT*FS);simT+=1;nmStep(1);if(typeof pumpStep==='function')pumpStep(1);step(need);stepR(need);runStory();
-  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}}
+  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}
+ if(typeof pumpRead==='function')pumpRead();}
 function tlAfter(){dirty=true;
  // marks made in the dropped part of the case go too
  try{if(typeof MT!=='undefined'){MT.hc=null;MT.gaps=MT.gaps.filter(g=>g.t<=simT);}}catch(e){}
