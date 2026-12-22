@@ -39,7 +39,7 @@ function run(drug, d, mods = {}, secs = 120, phases, nSeeds = 1, monSet, base = 
   const mf = mean(last.filter(c => c.mf != null).map(c => c.mf)), sefm = mean(last.filter(c => c.sef != null).map(c => c.sef));
   if (Number.isFinite(mf)) MF.push([`${drug} ${typeof d === 'object' ? JSON.stringify(d) : d}${Object.keys(mods).length ? ' ' + Object.keys(mods).join('+') : ''}`, mf, sefm]);
   return {
-    S, mf, msg: S.monMsg(),
+    S, mf, msg: S.monMsg(), sig: S.SIG.slice(-10 * FS_),
     bis: mean(last.filter(c => c.bis != null).map(c => c.bis)), sr: mean(last.map(c => c.bsr)), sef: mean(last.filter(c => c.sef != null).map(c => c.sef)),
     rms: Math.sqrt(mean(rms2)), emg: mean(last.map(c => c.emg)), sqi: mean(last.map(c => c.sqi)),
     band, peak, bisNow: S.COLS[S.COLS.length - 1].bis,
@@ -231,6 +231,38 @@ chk('Stimulus at 0.57, delta arousal', 'BIS change (falls)', sd.bis - q57.bis, -
   let lo = 0, mid = 0, hi = 0; for (let k = 1; k < 2800; k++) { const f = k * F.SED_FS / N; let re = 0, im = 0; for (let n = 0; n < N; n++) { re += y[n] * Math.cos(2 * Math.PI * k * n / N); im -= y[n] * Math.sin(2 * Math.PI * k * n / N); } const pw = re * re + im * im; if (f < 4) lo += pw; else if (f < 14) mid += pw; else hi += pw; }
   const tot = lo + mid + hi; chk('SedLine EEG', 'share of power above 14 Hz', hi / tot, .12, .3); chk('SedLine EEG', 'share of power at 4-14 Hz (the dominant band)', mid / tot, .45, .85);
   const sd = Math.sqrt(vr(Array.from(y))); chk('SedLine EEG', 'typical peak-to-peak at 5 uV/mm (px, 4 sd)', 4 * sd * 6.43 / 5, 60, 130); }
+
+// Age-coupled TCI phenotype: age 40-45 matches baseline; older age attenuates & slows alpha and increases depth sensitivity
+{ const m40 = run('mix', { propofol: 3.5 }, { age: 40 }, 120, null, 4), m45 = run('mix', { propofol: 3.5 }, { age: 45 }, 120, null, 4);
+  const mBase = run('mix', { propofol: 3.5 }, {}, 120, null, 4), m80 = run('mix', { propofol: 3.5 }, { age: 80 }, 120, null, 4);
+  const m40hi = run('mix', { propofol: 4.5 }, { age: 40 }, 120, null, 4), m80hi = run('mix', { propofol: 4.5 }, { age: 80 }, 120, null, 4);
+  chk('TCI age 40 vs baseline', 'BIS diff', Math.abs(m40.bis - mBase.bis), 0, 0.01);
+  chk('TCI age 45 vs baseline', 'BIS diff', Math.abs(m45.bis - mBase.bis), 0, 0.01);
+  chk('TCI age 80 vs 40 (Ce 3.5)', '8-12 Hz dB change', m80.band(8, 12) - m40.band(8, 12), -12, -7);
+  chk('TCI age 80 vs 40 (Ce 3.5)', 'alpha peak shift Hz', m80.peak(7, 14) - m40.peak(7, 14), -2.5, -0.5);
+  chk('TCI age 80 vs 40 (Ce 4.5)', 'SR increase (%)', m80hi.sr - m40hi.sr, 20, 95);
+  chk('TCI age 80 vs 40 (Ce 4.5)', 'BIS falls deeper', m80hi.bis - m40hi.bis, -40, -8); }
+
+// Selectable clinical states: N2O transition, Hypothermia, ECG bleed-through
+{ const n2o = run('sevo', 0.55, { n2oTrans: true }, 120, null, 4);
+  chk('N2O transition vs sevo 0.55', 'slow-delta 0.5-4 Hz dB rise', n2o.band(0.5, 4) - s55.band(0.5, 4), 3, 12);
+  chk('N2O transition vs sevo 0.55', 'high-freq 20-29.5 Hz dB rise', n2o.band(20, 29.5) - s55.band(20, 29.5), 6, 20);
+  chk('N2O transition vs sevo 0.55', 'alpha 8-12 Hz dB drop', n2o.band(8, 12) - s55.band(8, 12), -12, -2);
+  const hypo = run('propofol', 0.57, { hypothermia: true }, 120, null, 4);
+  chk('Hypothermia vs propofol 0.57', 'BIS drop', hypo.bis - p57.bis, -30, -8);
+  chk('Hypothermia vs propofol 0.57', 'SEF95 drop Hz', hypo.sef - p57.sef, -8, -1.5);
+  chk('Hypothermia vs propofol 0.57', 'alpha peak shift Hz', hypo.peak(6, 13) - p57.peak(6, 13), -3.5, -1);
+  chk('Hypothermia vs propofol 0.57', 'SR rises (%)', hypo.sr - p57.sr, 5, 70);
+  const p95 = run('propofol', 0.95, {}, 120, null, 2), ecg95 = run('propofol', 0.95, { ecg: true }, 120, null, 2);
+  chk('ECG bleed-through (prop 0.95)', 'SQI stays high', ecg95.sqi, 90, 100);
+  chk('ECG bleed-through (prop 0.95)', 'falsely lowers SR (%)', ecg95.sr - p95.sr, -80, -10);
+  const isoEcg = run('propofol', 1.0, { ecg: true }, 60, null, 1), peaks = [];
+  for (let i = 1, lastP = -100; i < isoEcg.sig.length - 1; i++) {
+    if (isoEcg.sig[i] > 35 && isoEcg.sig[i] >= isoEcg.sig[i - 1] && isoEcg.sig[i] > isoEcg.sig[i + 1] && i - lastP > 64) { peaks.push(i); lastP = i; }
+  }
+  const rr = peaks.slice(1).map((p, i) => (p - peaks[i]) / FS_), meanRR = rr.reduce((a, b) => a + b, 0) / rr.length;
+  chk('ECG bleed-through (10 s raw)', 'QRS spike count', peaks.length, 10, 14);
+  chk('ECG bleed-through (10 s raw)', 'mean RR interval (s)', meanRR, 0.78, 0.88); }
 
 const wid = rows[0].map((_, i) => Math.max(...rows.map(r => r[i].length)));
 for (const r of rows) console.log(r.map((c, i) => c.padEnd(wid[i])).join('  '));

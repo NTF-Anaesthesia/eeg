@@ -148,7 +148,17 @@ body.ws-page{
 .ws-page #wsAlpha[aria-pressed=true]{background:var(--n-bg-blue);border-color:var(--n-navy);color:var(--n-navy)}
 .ws-page #wsAlpha:disabled{opacity:.55;cursor:not-allowed}
 .ws-page #monitor .panel .transport{order:1}.ws-page #monitor .panel .story{order:2}.ws-page #monitor .panel .depth-control{order:3}
-.ws-page #monitor .panel #teachingOptions{order:4}.ws-page #monitor .panel .err{order:5}
+.ws-page #monitor .panel #teachingOptions{order:4}.ws-page #monitor .panel .ws-states{order:4}.ws-page #monitor .panel .err{order:5}
+.ws-page #monitor[data-quiz=on] .ws-states{display:none}
+.ws-page .ws-states{border-top:1px solid var(--line);padding-top:6px}
+.ws-page .ws-states>summary{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;padding:6px 4px;cursor:pointer;font:600 16px/1.2 var(--n-font);color:var(--n-navy);list-style:none}
+.ws-page .ws-states>summary::-webkit-details-marker{display:none}
+.ws-page .ws-states>summary::before{content:'+';margin-right:6px;font-weight:700}
+.ws-page .ws-states[open]>summary::before{content:'−'}
+.ws-page .ws-state-btns{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 2px}
+.ws-page .ws-state-btns button{flex:1 1 auto;min-height:44px;min-width:44px;padding:8px 10px;border:1px solid var(--n-navy);border-radius:5px;background:#fff;color:var(--n-navy);font:600 15px/1.15 var(--n-font);cursor:pointer}
+.ws-page .ws-state-btns button[aria-pressed=true]{background:var(--n-navy);color:#fff}
+.ws-page .ws-state-btns button:disabled{opacity:.5;cursor:not-allowed}
 /* larger type in the dock, case bar and sensor switch (read from the back of a room) */
 .ws-page #monitor .ws-case select{font:600 19px/1.2 var(--n-font);min-height:48px;border-radius:5px;border-color:#7a8594;color:var(--n-ink);background:#fff}
 .ws-page #monitor .pump{font-size:16px;color:var(--n-ink)}

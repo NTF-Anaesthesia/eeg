@@ -53,10 +53,13 @@ const MIX0={propofol:0,sevo:0,ketamine:0,dex:0,remi:0,n2o:0,opioid:0};
 const MIXMAX={propofol:8,sevo:2,remi:8,ketamine:1,dex:1,n2o:0.7,opioid:1}; // slider ranges
 const MAC=[[0,0],[0.3,0.3],[0.5,0.44],[1,0.6],[1.5,0.76],[2,0.88]]; // sevoflurane MAC -> depth
 function sevoDepth(mac){let i=0;while(i<MAC.length-2&&mac>MAC[i+1][0])i++;const [x0,y0]=MAC[i],[x1,y1]=MAC[i+1];return y0+(y1-y0)*cl((mac-x0)/(x1-x0));}
-function mixTarget(m,bsShift){
+// Age-coupled EEG phenotype (Purdon 2015): 0 at age <= 45 (baseline), smoothly rising to 1.0 at age 80+.
+// Also honours the manual "Older patient (over 70)" toggle (`mods.elderly`).
+function ageFactor(m){if(!m)return 0;const a=Number.isFinite(m.age)?cl((m.age-45)/35):0;return Math.max(m.elderly?1:0,a);}
+function mixTarget(m,bsShift,propSens){
  // above 0.9 the sum saturates softly instead of a hard cap at 0.95 (QA pass, 25 Nov 2026: with the cap, a sum far above it held
  // suppression flat for minutes after every agent was stopped, then dropped); unchanged up to 0.9
- const dP=m.propofol*0.155,dS=sevoDepth(m.sevo),sh=dP+dS>0?dS/(dP+dS):0,sum=dP+dS,top=1-0.05*sh,
+ const dP=m.propofol*0.155*(propSens||1),dS=sevoDepth(m.sevo),sh=dP+dS>0?dS/(dP+dS):0,sum=dP+dS,top=1-0.05*sh,
   hyp=sum<=0.9?sum:0.9+(top-0.9)*(1-Math.exp(-(sum-0.9)/0.35)),on=hyp>0.05?1:0;
  // remifentanil: no BIS effect before stimulation (Guignard 2000); only high doses deepen
  // a background opioid adds 0.03 with a hypnotic (BIS about 3 lower: alone it barely moves BIS, with propofol the same BIS comes at a lower Ce)
@@ -77,10 +80,20 @@ function mixTarget(m,bsShift){
  p.dH=Math.max(dH,k);p.sh=sh;p.kS=k>0.45&&k/(k+hyp)>0.5?1:0;return p;
 }
 function target(drug,d,mods){mods=mods||{};
- const p=drug==='mix'?mixTarget(Object.assign({},MIX0,d),mods.elderly?0.12:0):baseTarget(drug,d);
+ const af=ageFactor(mods),propSens=Number.isFinite(mods.age)&&af>0?1+0.18*af:1;
+ const p=drug==='mix'?mixTarget(Object.assign({},MIX0,d),af?0.12*af:0,propSens):baseTarget(drug,d);
  // older brain (Purdon 2015): much less power, alpha ~9 dB lower and ~1 Hz slower, suppression at a lighter depth
- if(mods.elderly){p.alpha*=0.12;p.slow*=0.32;p.delta*=0.32;p.theta*=0.4;p.bg*=0.5;p.beta*=0.6;p.spindle*=0.4;
-  p.alphaF-=drug==='sevo'?0.5:drug==='mix'?1-0.5*p.sh:1;if(drug!=='mix')p.bs=baseTarget(drug,d>=0.96?d:Math.min(0.95,d+0.12)).bs;} // shifted, but never isoelectric unless the slider is
+ if(af>0){p.alpha*=Math.pow(0.12,af);p.slow*=Math.pow(0.32,af);p.delta*=Math.pow(0.32,af);p.theta*=Math.pow(0.4,af);p.bg*=Math.pow(0.5,af);p.beta*=Math.pow(0.6,af);p.spindle*=Math.pow(0.4,af);
+  p.alphaF-=(drug==='sevo'?0.5:drug==='mix'?1-0.5*p.sh:1)*af;if(drug!=='mix')p.bs=baseTarget(drug,d>=0.96?d:Math.min(0.95,d+0.12*af)).bs;} // shifted, but never isoelectric unless the slider is
+ // N2O transition (Pavone 2016): early high-frequency beta/gamma + alpha attenuation, then paradoxical large slow-delta shift
+ const nt=mods._n2oT??(mods.n2oTrans?45:0);
+ if(nt>0){const fk=cl(nt/6),sk=cl((nt-10)/25);
+  p.beta+=5.5*fk;p.betaF+=(25-p.betaF)*0.7*fk;p.betaW+=(5-p.betaW)*0.5*fk;
+  p.gamma+=5*fk;p.alpha*=1-0.75*fk;p.slow+=220*sk;p.delta+=140*sk;p.bs*=1-0.6*fk;}
+ // Hypothermia (Mathew 2001): progressive slowing (alpha/theta/beta shift lower, fast power falls) and burst suppression tendency
+ const hk=mods._hypoK??(mods.hypothermia?1:0);
+ if(hk>0){p.alpha*=Math.pow(0.32,hk);p.alphaF-=2.2*hk;p.thetaF-=1.0*hk;p.beta*=Math.pow(0.25,hk);p.betaF-=3*hk;p.gamma*=Math.pow(0.2,hk);
+  p.slow*=1+0.45*hk;p.delta*=1+0.35*hk;const dh=p.dH??(typeof d==='number'?d:0);p.bs=Math.min(0.88,p.bs+0.48*hk*cl((dh-0.1)/0.35));}
  // muscle relaxant: no facial EMG, and the muscle share of the awake fast activity goes too (stage 1, at once)
  // the fast-power cut scales with how light the patient is (lt): under GA only the EMG goes
  const nk=mods.nmbK??(mods.nmb?1:0);if(nk>0){const lt=cl((0.45-(p.dH??d))/0.3)*nk;p.emg*=1-nk;p.gamma*=1-0.95*lt;p.beta*=1-0.75*lt;}
@@ -146,7 +159,7 @@ function inducedDepth(drug,d){
 class Engine{
  constructor(){this.p=target('propofol',0);
   this.t=0;this.spT=1;this.spOn=false;this.spD=1;this.spF=12;this.kT=3;this.kPh=0;this.kg=1;this.ks=1;this.bsState=0;this.bsTimer=1;this.gate=1;this.drug='propofol';this.d=0;this.mods={};this.diT=0;this.diOn=false;this.nmbT=0;this.nmbS=0;this.tone=1;this.diAcc=0;this.artAcc=0;this.tail=0;this.tailV=0;
-  this.wa=0;this.stT=0;this.stK='';this.blT=2;this.blA=0;this.blP=1;this.dr=0;this.eye=0;this.eyeK=0;this.de=0;this.nmbOn=false;
+  this.wa=0;this.stT=0;this.stK='';this.blT=2;this.blA=0;this.blP=1;this.dr=0;this.eye=0;this.eyeK=0;this.de=0;this.nmbOn=false;this.n2oT=0;this.hypoK=0;
   // noise streams (ready and carried halves, NSTR x SH), drift states, burst onset wave, electrode noise, awake EMG and movement
   this.rd=new Float64Array(NSTR*SH);this.tl=new Float64Array(NSTR*SH);this.si=SH;this.ssd=1;this.dz=new Float64Array(NSTR);this.dg=new Float64Array(NSTR).fill(1);
   this.gz=0;this.fz=0;this.tz=0;this.ow=0;this.bt=9;this.owT=0.4;this.owA=0;this.en=0;this.mbT=10;this.mbOn=false;this.mbD=1;this.mbA=0;this.mbR=0;this.mvT=60;this.mvP=1;this.mvD=2;this.mvA=0;}
@@ -168,7 +181,7 @@ class Engine{
   const sd=DRIFT.sd,gs=DRIFT.gsd,G=gs*this.gz-gs*gs;
   for(let s=0;s<NSTR;s++){this.dz[s]=this.dz[s]*a+b*randn();this.dg[s]=Math.exp(sd*this.dz[s]-sd*sd+G);}}
  setTarget(drug,d,mods){if(drug!==this.drug||typeof d!==typeof this.d||this.de===0&&!this.deSet)this.de=cloneD(d);this.deSet=true;this.drug=drug;this.d=d;this.mods=mods||{};}
- snap(){this.de=cloneD(this.d);this.updNmb();this.p=target(this.drug,this.de,this.mods);this.wa=this.mods.warmer?1:0;this.eyeK=this.eyeT(this.p,this.mods.nmbK??(this.mods.nmb?1:0));
+ snap(){this.de=cloneD(this.d);this.updNmb();this.n2oT=this.mods.n2oTrans?45:0;this.mods._n2oT=this.n2oT;this.hypoK=this.mods.hypothermia?1:0;this.mods._hypoK=this.hypoK;this.p=target(this.drug,this.de,this.mods);this.wa=this.mods.warmer?1:0;this.eyeK=this.eyeT(this.p,this.mods.nmbK??(this.mods.nmb?1:0));
   this.tl.fill(0);this.blk();this.blk();this.si=0;} // jump instantly (two hops so the streams start at full, steady level)
  // muscle relaxant given at induction (nmbMode 'auto'), always ('on') or never ('off'); sets mods.nmb, which target() reads.
  // Only when the page set a mode: the Node checks drive mods.nmb directly.
@@ -188,6 +201,10 @@ class Engine{
   const m=this.mods,de=this.de,au=dt/tauUp();
   if(typeof de==='number')this.de+=(this.d-de)*(this.d>de?au:dt/tauDown(this.drug,m));else for(const q in MIX0){const t=this.d[q]||0;de[q]+=(t-de[q])*(t>de[q]?au:dt/tauDown(q,m));}
   this.updNmb();
+  if(m.n2oTrans)this.n2oT=Math.min(120,this.n2oT+dt);else this.n2oT=Math.max(0,this.n2oT-2*dt);
+  m._n2oT=this.n2oT;
+  this.hypoK+=m.hypothermia?(1-this.hypoK)*dt/45:-this.hypoK*dt/30;
+  m._hypoK=this.hypoK;
   const tg=target(this.drug,this.de,m); const k=dt/8; // ~8 s time constant: the spectrum glides to the effect-site state
   // surgical stimulus (García 2021, Hight 2019), blunted by remifentanil b = remi/4 plus 0.35 for a background opioid (mix only): light (dH < 0.5) beta at
   // 18 Hz and facial EMG; deeper the alpha band dips 4.5 dB (3.4 dB measured over 8-13 Hz; 3.5 dB was lost in the shaped noise), or 1 in 10 a paradoxical delta arousal (BIS falls)
@@ -233,6 +250,9 @@ class Engine{
   this.en+=-this.en*dt/0.4+0.25*randn()*Math.sqrt(2*dt/0.4);
   const emgNoise=this.p.emg>0?randn()*Math.sqrt(this.p.emg)*1.2:0;
   let y=x*this.gate+emgNoise+randn()*0.15+this.en;
+  // ECG bleed-through artefact: periodic QRS complexes (~72 bpm, synchronized across hemispheres via this.t)
+  if(m.ecg){const ph=(this.t+0.3+0.015*Math.sin(1.4*this.t))%0.833;
+   if(ph<0.28){const A=58,qrs=-0.18*Math.exp(-(((ph-0.012)/0.008)**2))+Math.exp(-(((ph-0.026)/0.009)**2))-0.30*Math.exp(-(((ph-0.044)/0.010)**2))+0.14*Math.exp(-(((ph-0.21)/0.032)**2));y+=A*qrs;}}
   // awake facial EMG bursts (frowning, swallowing, talking): 0.3-1.5 s of broadband muscle noise every 8-30 s, gone under
   // a relaxant or once asleep (they follow the eye-movement share)
   if(this.eyeK>0.05){this.mbT-=dt;if(this.mbT<=0){this.mbOn=!this.mbOn;if(this.mbOn){this.mbD=this.mbT=0.3+1.2*Math.random();this.mbA=4+6*Math.random();}else this.mbT=8+22*Math.random();}
@@ -317,7 +337,7 @@ let SIG=[],EYE=[]; const SIGMAX=20*FS; // the EEG lane can sweep 4, 8 or 16 s (t
 let COLS=[]; const COLMAX=300; // one column per second, 5 min
 let HIST=[]; const HISTMAX=14400; // the same columns for the BIS VISTA screen's 5, 15 and 60 min trend windows and a 4 h case to review
 let sup=[]; let bisS=null, lastSef=null, lastMf=null, produced=0, simT=0, speed=1, paused=false;
-let drug='propofol', depth=0; const mods={elderly:false,emg:false,diathermy:false,nmb:false,warmer:false,blink:false};
+let drug='propofol', depth=0; const mods={elderly:false,emg:false,diathermy:false,nmb:false,warmer:false,blink:false,n2oTrans:false,hypothermia:false,ecg:false,age:null};
 // cumulative times this case (s): the shown SR at 5% or more (suppression present) and the shown BIS under 40; a clean second only
 let tim={sup:0,low:0};
 // neuromuscular block: rocuronium, a teaching model. Two-exponential decay of the effective concentration (in ED50 units;
@@ -353,14 +373,14 @@ const stepR=n=>{swapCh();try{step(n);}finally{swapCh();}};
 // and keeps its own oscillators and its own burst, spindle, blink and diathermy timers, which run at real time
 let deng=null; // made on first use, so the page's start-up random draws are unchanged
 function dispFollow(D,E){D.drug=E.drug;D.d=cloneD(E.d);D.de=cloneD(E.de);D.deSet=true;D.mods=Object.create(E.mods||{});D.nmbOn=E.nmbOn;
- Object.assign(D.p,E.p);D.nmbT=E.nmbT;D.nmbS=E.nmbS;D.tone=E.tone;D.wa=E.wa;D.stT=E.stT;D.stK=E.stK;D.eyeK=E.eyeK;}
+ Object.assign(D.p,E.p);D.nmbT=E.nmbT;D.nmbS=E.nmbS;D.tone=E.tone;D.wa=E.wa;D.stT=E.stT;D.stK=E.stK;D.eyeK=E.eyeK;D.n2oT=E.n2oT;D.hypoK=E.hypoK;}
 function dispGen(n){if(!deng)deng=new Engine();dispFollow(deng,eng);for(let i=0;i<n;i++){DSIG.push(deng.sample());if(DSIG.length>SIGMAX)DSIG.shift();dProduced++;}}
 // The whole raw trace is redrawn when the state changes (owner, 25 Nov 2026: at 60x the left half of the trace still showed what
 // was happening before). Above 1x, once the effect-site state has moved since the last redraw (index depth 0.03, a band 1.5 dB,
 // suppression, a stimulus, the relaxant or the warmer), the display engines refill the visible seconds from the current state at
 // once, at most every 0.4 s of real time. At 1x the trace is the sim's own signal and sweeps through as it happens.
 let dispKey=null,dispLast=-1e9;
-function dispSig(E){const p=E.p,L=v=>Math.log10(Math.max(0,v)+1e-3);return [p.dH??0,L(p.alpha),L(p.slow+p.delta+p.theta),L(p.beta+p.gamma+p.ar),L(p.emg),p.bs,E.stT>0?1:0,E.nmbOn?1:0,E.wa>0.5?1:0];}
+function dispSig(E){const p=E.p,L=v=>Math.log10(Math.max(0,v)+1e-3);return [p.dH??0,L(p.alpha),L(p.slow+p.delta+p.theta),L(p.beta+p.gamma+p.ar),L(p.emg),p.bs,E.stT>0?1:0,E.nmbOn?1:0,E.wa>0.5?1:0,E.mods?.ecg?1:0,E.n2oT>1?1:0,E.hypoK>0.1?1:0];}
 function dispMoved(a,b){if(!a)return true;if(Math.abs(a[0]-b[0])>0.03||Math.abs(a[5]-b[5])>0.05)return true;
  for(let i=1;i<5;i++)if(Math.abs(a[i]-b[i])>0.15)return true;for(let i=6;i<a.length;i++)if(a[i]!==b[i])return true;return false;}
 function dispRefill(){const secs=Math.max(8,mon.skin==='advance'&&typeof advSecs==='function'?advSecs():8),n=Math.min(SIGMAX,Math.round(secs*FS));
@@ -559,7 +579,12 @@ function describe(){const d=typeof eng.de==='number'?eng.de:0;let n,t;
   else if(d<0.6){n='Dexmedetomidine sedation';t='Sleep-like spindles: short bursts at 9–15 Hz (peak about 13 Hz) that make the band look beaded, plus slow waves. The slow band is much weaker than under propofol GA. BIS reads 50–70, yet the patient can usually be roused, as from natural sleep.';}
   else {n='Deep dexmedetomidine sedation';t='Slow waves dominate and spindles become sparse. BIS may be low, but it does not reliably define responsiveness with this drug. Arousability varies with dose, co-administered drugs and the patient; deep sedation can include unresponsiveness.';}
  }
+ const af=ageFactor(mods);
  if(mods.elderly&&drug!=='ketamine')t+=' Older patient: lower EEG power, particularly weaker and slower alpha, makes the DSA dimmer. A weak alpha band alone does not establish light anaesthesia. Index behaviour varies; assess the raw EEG and suppression alongside drug effect and clinical context.';
+ else if(af>=0.2&&Number.isFinite(mods.age)&&drug!=='ketamine')t+=` Patient age ${mods.age}: coupled older-brain phenotype with attenuated, slightly slower alpha and greater depth sensitivity. Assess the raw EEG and suppression alongside drug delivery and clinical context.`;
+ if(mods.n2oTrans)t+=' N₂O transition: high-concentration nitrous oxide or volatile-to-N₂O transition can produce elevated beta/gamma activity alongside a paradoxical large-amplitude slow-delta oscillation (Pavone 2016). BIS may mislead; correlate with drug delivery and clinical signs.';
+ if(mods.hypothermia)t+=' Hypothermia: progressive cooling slows frontal EEG frequencies, weakens alpha and promotes burst suppression at routine anaesthetic concentrations (Mathew 2001). Check core temperature when slowing or suppression is unexplained.';
+ if(mods.ecg)t+=' ECG bleed-through: periodic QRS spikes (~72 bpm) appear on the raw EEG without tripping gross artefact rejection (SQI stays high). In low-voltage or suppressed states, QRS complexes can falsely lower SR and elevate BIS; inspect the raw waveform.';
  if(mods.diathermy)t+=' Diathermy: electrical interference creates bright broadband stripes and reduces signal quality. In this simulator the index holds or disappears as SQI deteriorates; rejection thresholds differ between devices.';
  if(mods.nmb&&inducedDepth(drug,eng.de)>=0.3)t+=' Muscle relaxant reduces facial EMG but cannot exclude all contamination. Paralysis removes movement as a warning sign and does not provide hypnosis or analgesia.';
  else if(mods.nmb)t+=' Muscle relaxant: no facial EMG, so any BIS rise from muscle goes. Paralysis also takes away the muscle share of the awake fast activity. In awake volunteers given a relaxant, BIS fell at once to about 80, then minutes later to the mid-40s (Schuller 2015; an older-monitor study saw 33, once 9). A low BIS under relaxant does not prove unconsciousness.';
@@ -645,7 +670,7 @@ $('mDia').onchange=e=>{mods.diathermy=e.target.checked;applyTarget();};
 // A throwaway engine is started at the target and run 36 sim-s; BIS comes from the same features and formula as the
 // live monitor. Computed 180 ms after the last change (cheap: ~15 ms) so dragging stays smooth.
 function forecastBis(dr,d,m,secs){
- const e=new Engine(),fm={elderly:!!m.elderly,emg:!!m.emg,nmbMode:m.nmbMode};e.setTarget(dr,cloneD(d),fm);e.snap();
+ const e=new Engine(),fm={elderly:!!m.elderly,age:m.age,emg:!!m.emg,nmbMode:m.nmbMode,n2oTrans:!!m.n2oTrans,hypothermia:!!m.hypothermia,ecg:!!m.ecg};e.setTarget(dr,cloneD(d),fm);e.snap();
  if(e.nmbOn&&inducedDepth(dr,e.de)<0.3)e.nmbS=1; // relaxant long since given in a light patient (stage 2 developed)
  // suppression runs last up to 30 s, so a short run can't measure SR: use the gate's long-run share instead (mean flat run
  // 2*10^(2*(bs-0.5)) s, mean burst 1.75 s, 1/bs bursts per cycle) and run longer to average the spectra
@@ -661,7 +686,7 @@ var onTarget=()=>{slideUI();clearTimeout(fcT);const run=++fcRun;fcT=setTimeout((
  if(drug!=='mix'){const key=zoneKeyNow();if(key!==zoneKey){zoneKey=key;zoneOK='';const zr=++zoneRun;zoneChunk(zr,0,[]);}}},180);};
 // the depth range that gives BIS 40-60, from 17 short forecasts at depths 0-0.8 (BIS 40 is crossed before suppression starts;
 // one forecast per timeout so the live monitor keeps drawing)
-const zoneKeyNow=()=>drug+'|'+(+mods.elderly)+(+mods.emg)+mods.nmbMode;let zoneOK='',zonePts=null;
+const zoneKeyNow=()=>drug+'|'+(+mods.elderly)+(+mods.emg)+mods.nmbMode+'|'+(mods.age??'')+'|'+((+!!mods.n2oTrans)+2*(+!!mods.hypothermia)+4*(+!!mods.ecg));let zoneOK='',zonePts=null;
 function zoneChunk(zr,i,pts){if(zr!==zoneRun)return;pts.push(forecastBis(drug,i/20,mods,24));
  if(i<16){setTimeout(()=>zoneChunk(zr,i+1,pts),40);return;}
  if(i===16)zoneBand(pts);
@@ -759,7 +784,7 @@ let story=null;const SMODS=[['emg','mEmg'],['diathermy','mDia']];
 function storyButtonUI(label){if(typeof syncPlayback==='function')syncPlayback();else $('storyBtn').textContent=label;}
 function stopStory(){if(!story)return;story=null;storyButtonUI('Play induction → emergence');}
 $('storyBtn').onclick=()=>{if(story){stopStory();$('storyCap').textContent='';return;}
- nmReset();story={t0:simT,i:-1};mods.elderly=false;$('mElder').checked=false;for(const [k,id] of SMODS){mods[k]=false;$(id).checked=false;}setNmb('off');eng.stT=R.eng.stT=0;tim.sup=tim.low=R.tim.sup=R.tim.low=0;setSpeed(10);
+ nmReset();story={t0:simT,i:-1};mods.elderly=false;$('mElder').checked=false;mods.n2oTrans=mods.hypothermia=mods.ecg=false;if(typeof syncClinicalStates==='function')syncClinicalStates();for(const [k,id] of SMODS){mods[k]=false;$(id).checked=false;}setNmb('off');eng.stT=R.eng.stT=0;tim.sup=tim.low=R.tim.sup=R.tim.low=0;setSpeed(10);
  if(paused)$('pause').click();storyButtonUI('Stop demonstration');};
 // workshop cases (cases.js) bring their own steps, which may also set the TCI pump (pump) and call act(). A case shows its
 // teaching caption, masked or not, with no step count (the mask hides the number, not the teaching); in the quiz the caption
@@ -859,10 +884,13 @@ function exUI(){const s=curStep();document.querySelectorAll('#steps button').for
  if($('exCap')._s!==s){$('exCap')._s=s;$('exCap').textContent=STEPS[s].cap;}}
 
 // ===== offline strips for library and quiz =====
-function simStrip(drug,d,m,seconds){const e=new Engine();e.setTarget(drug,d,m);e.snap();const buf=[];const cols=[];let n=0;
- for(let s=0;s<(seconds+2)*FS;s++){buf.push(e.sample());if(buf.length>NWIN)buf.shift();n++;
+function simStrip(drug,d,m,seconds,keepRaw){const e=new Engine();e.setTarget(drug,d,Object.assign({},m));e.snap();const buf=[];const cols=[];
+ const fullRaw=keepRaw==='full'?new Float32Array(seconds*FS):null,tailRaw=keepRaw==='full'?null:new Float32Array(8*FS),tailStart=(seconds-6)*FS;
+ let n=0;
+ for(let s=0;s<(seconds+2)*FS;s++){const v=e.sample();buf.push(v);if(buf.length>NWIN)buf.shift();n++;
+  if(s>=2*FS){const idx=s-2*FS;if(fullRaw)fullRaw[idx]=v;else if(s>=tailStart&&idx-(seconds-8)*FS>=0)tailRaw[idx-(seconds-8)*FS]=v;}
   if(n%HOP===0&&buf.length===NWIN&&s>2*FS){const {P}=spectrum(buf);const f=features(P,buf);cols.push({db:Array.from({length:NB},(_,k)=>10*Math.log10(P[k]+1e-4)),sef:f.suppressed?null:f.sef});}}
- return cols;}
+ cols.raw=fullRaw||tailRaw;cols.seconds=seconds;return cols;}
 function drawStrip(canvas,cols){const {ctx,w,h}=fit(canvas);ctx.fillStyle=SCR.bg;ctx.fillRect(0,0,w,h);const g={x:28,y:6,w:w-34,h:h-12};
  const o=document.createElement('canvas');o.width=cols.length;o.height=NB;const oc=o.getContext('2d');const im=oc.createImageData(cols.length,NB);
  cols.forEach((c,x)=>{for(let y=0;y<NB;y++){const i=(y*cols.length+x)*4,col=LUT[(dbToXd(c.db[NB-1-y])*255)|0];im.data[i]=col[0];im.data[i+1]=col[1];im.data[i+2]=col[2];im.data[i+3]=255;}});
@@ -880,14 +908,17 @@ const LIB=[
  {id:'dex',name:'Dexmedetomidine',drug:'dex',d:0.4,m:{},bis:'50–70',txt:'Beaded spindles at 9–15 Hz with slow waves, resembling non-REM sleep, with a weaker slow band than propofol. Responsiveness varies with sedation depth.'},
  {id:'propket',name:'Propofol + ketamine',drug:'mix',d:{propofol:3.5,ketamine:0.4},m:{},bis:'55–70',txt:'The propofol slow band is there, but the alpha band fades and fast power fills in above 20 Hz. BIS can rise without emergence.'},
  {id:'sevon2o',name:'Sevoflurane + N₂O',drug:'mix',d:{sevo:0.8,n2o:0.6},m:{},bis:'50–60',txt:'Sevoflurane bands with extra fast power from nitrous oxide. BIS may not fully reflect the added anaesthetic effect.'},
- {id:'emg',name:'EMG artefact',drug:'propofol',d:0.55,m:{emg:true},bis:'falsely 65–85',txt:'Broad power climbing into the high frequencies over a normal GA pattern. Check the EMG bar.'}];
+ {id:'emg',name:'EMG artefact',drug:'propofol',d:0.55,m:{emg:true},bis:'falsely 65–85',txt:'Broad power climbing into the high frequencies over a normal GA pattern. Check the EMG bar.'},
+ {id:'n2otrans',name:'N₂O transition',drug:'sevo',d:0.55,m:{n2oTrans:true},bis:'variable',txt:'High-frequency beta/gamma activity alongside a paradoxical large slow-delta surge and weaker alpha during high-concentration nitrous oxide transition.'},
+ {id:'hypo',name:'Hypothermia',drug:'propofol',d:0.57,m:{hypothermia:true},bis:'20–38, SR rising',txt:'Progressive EEG slowing with downward-shifted alpha and emerging burst-suppression gaps at a routine anaesthetic dose. Check core temperature.'},
+ {id:'ecg',name:'ECG bleed-through',drug:'propofol',d:0.88,m:{ecg:true},bis:'falsely higher',txt:'Periodic QRS spikes on the raw EEG during a low-voltage or suppressed state. SQI can stay high while SR reads falsely low; inspect the raw waveform.'}];
 function buildLib(){const el=$('lib');el.innerHTML=LIB.map(x=>`<article class="card"><canvas id="lib-${x.id}" height="110" aria-label="DSA strip: ${x.name}"></canvas><div class="meta"><h3>${x.name}</h3><span class="bis">Model BIS ${x.bis}</span></div><p>${x.txt}</p></article>`).join('');
  let i=0;const next=()=>{if(i>=LIB.length)return;const x=LIB[i++];x.cols=simStrip(x.drug,x.d,x.m,150);drawStrip($('lib-'+x.id),x.cols);setTimeout(next,0);};next();}
 
 // quiz
 let qa=null,score=0,tries=0;
 function newQ(){const QZ=LIB.filter(x=>x.quiz!==false),ans=QZ[Math.floor(Math.random()*QZ.length)];const others=QZ.filter(x=>x!==ans).sort(()=>Math.random()-.5).slice(0,3);
- const opts=[ans,...others].sort(()=>Math.random()-.5);qa={ans,done:false,cols:simStrip(ans.drug,ans.d,ans.m,150)};drawStrip($('cQuiz'),qa.cols);$('fb').textContent='';
+ const opts=[ans,...others].sort(()=>Math.random()-.5);qa={ans,done:false,cols:simStrip(ans.drug,ans.d,ans.m,150,'full'),winStart:142};drawStrip($('cQuiz'),qa.cols);if(typeof syncQuizRawPreview==='function')syncQuizRawPreview(qa);$('fb').textContent='';
  $('opts').innerHTML=opts.map(o=>`<button data-id="${o.id}">${o.name}</button>`).join('');
  document.querySelectorAll('#opts button').forEach(b=>b.onclick=()=>{if(qa.done)return;qa.done=true;tries++;const ok=b.dataset.id===ans.id;if(ok)score++;
   document.querySelectorAll('#opts button').forEach(x=>{if(x.dataset.id===ans.id)x.classList.add('right');else if(x===b)x.classList.add('wrong');});
@@ -917,7 +948,7 @@ function frameBody(now){const dt=Math.min(0.1,(now-last)/1000);last=now;
 // warm start: the patient is awake (owner, 14 Oct 2026); 5 min of awake EEG so the screen opens full
 setDrug('propofol');snapAll();step(300*FS);stepR(300*FS);simT=300;warming=false;snapshotEx();
 if(reduced){exT=T[5]-0.01;}
-addEventListener('resize',()=>{dirty=true;LIB.forEach(x=>x.cols&&drawStrip($('lib-'+x.id),x.cols));qa&&drawStrip($('cQuiz'),qa.cols);});
+addEventListener('resize',()=>{dirty=true;LIB.forEach(x=>x.cols&&drawStrip($('lib-'+x.id),x.cols));if(qa){drawStrip($('cQuiz'),qa.cols);if(typeof syncQuizRawPreview==='function')syncQuizRawPreview(qa);}});
 requestAnimationFrame(frame);
 // the library and quiz strips are simulated only when their section first nears the screen
 (()=>{const go=()=>{if(go.done)return;go.done=1;buildLib();newQ();},el=$('lib');

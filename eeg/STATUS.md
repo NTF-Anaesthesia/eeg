@@ -2,7 +2,7 @@
 
 Short and current. Lasting rules go in `NOTES.md`. Update with `/save-state`.
 
-Last updated: 2026-11-25. Live at eeg.anantf.com (anantf.com/eeg/ and /bis/ forward here). Nothing in flight.
+Last updated: 2026-12-22. Live at eeg.anantf.com (anantf.com/eeg/ and /bis/ forward here). Nothing in flight.
 
 ## Now
 
@@ -22,6 +22,12 @@ gaps per skin are in `docs/skin-medtronic.md`, "The three monitor skins at a gla
 
 ## Recently done
 
+- Age-coupled TCI phenotype, N₂O/hypothermia/ECG states, and Name that DSA raw-EEG preview (22 Dec 2026;
+  `docs/engine-and-wording.md`): TCI patient age now couples smoothly above age 45 to the EEG phenotype (attenuated,
+  slower alpha and greater hypnotic/suppression sensitivity, keeping baseline age 40–45 unchanged); three selectable
+  clinical states/artefacts added (N₂O transition, hypothermia, ECG bleed-through) in a collapsible panel and Pattern
+  Library; 'Name that DSA' now includes a synchronized, interactive 8-second raw-EEG preview alongside each DSA strip.
+  New suite `age-states-quiz.e2e.mjs`.
 - Workshop flow (25 Nov 2026; `docs/workshop.md`): Induce Ce 6 then 3.5 (BIS into the 20s for laryngoscopy), "Opioid on
   board" box (default on), empty trend and DSA at the start, auto-pause after Emerge at index 90, whole raw trace redrawn
   above 1x when the state moves. New suite `workshop-flow.e2e.mjs`.

@@ -19,7 +19,17 @@ Part of the BIS to DSA / processed EEG notes. Index: [../NOTES.md](../NOTES.md).
 - N₂O: a little 30-Hz-ish gamma and beta, slightly less alpha and slow (Hirota 2006; Foster & Liley 2011), plus a little
   depth; sevo + N₂O reads within a few points of sevo alone.
 - Older patient (Purdon 2015): all power lower, alpha about 9 dB lower and 1 Hz slower (0.5 Hz with sevo), and
-  suppression appears at a lighter depth (the `bs` term is taken from depth + 0.12).
+  suppression appears at a lighter depth (the `bs` term is taken from depth + 0.12). In TCI pump mode (`pump.js`), the
+  patient's age input couples smoothly into the same phenotype above age 45 (0 at age ≤ 45 so baseline age 40–45 is
+  unchanged, ramping to full older-brain scaling and +18% propofol depth sensitivity by age 80).
+- Selectable clinical states and artefacts (22 Dec 2026):
+  - **N₂O transition** (`mods.n2oTrans`; Pavone 2016): early high-frequency beta/gamma surge (~25–35 Hz) with alpha
+    attenuation, followed by a paradoxical large slow-delta (0.5–4 Hz) shift.
+  - **Hypothermia** (`mods.hypothermia`; Mathew 2001): progressive EEG slowing (alpha peak shifts lower, fast power falls)
+    and burst-suppression tendency at routine anaesthetic doses.
+  - **ECG bleed-through** (`mods.ecg`; Hemmerling & Fortier 2002): periodic cardiac-rate QRS complexes (~72 bpm, ~58 µV,
+    synchronized across hemispheres) on the raw EEG without tripping gross artefact rejection (SQI stays high), which can
+    falsely lower SR during suppression.
 
 ## Muscle relaxant
 

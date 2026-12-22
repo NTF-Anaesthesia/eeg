@@ -34,7 +34,7 @@ workspace.querySelector('.sim').append(live,explain);live.append(stage,panel);
 settingsButton.addEventListener('click',()=>{speedControl.open=false;settings.showModal();settingsButton.setAttribute('aria-expanded','true');});
 closeSettings.addEventListener('click',()=>settings.close());
 settings.addEventListener('close',()=>{settingsButton.setAttribute('aria-expanded','false');settingsButton.focus({preventScroll:true});});
-settings.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const focusable=[...settings.querySelectorAll('button,summary,input,select')].filter(el=>el.getClientRects().length&&!el.disabled),last=focusable.at(-1);if(e.shiftKey&&document.activeElement===closeSettings){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();closeSettings.focus();}});
+settings.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const focusable=[...settings.querySelectorAll('button,summary,input,select')].filter(el=>{const d=el.closest('details:not([open])');return (!d||el===d.querySelector(':scope>summary'))&&el.getClientRects().length&&!el.disabled;}),last=focusable.at(-1);if(e.shiftKey&&document.activeElement===closeSettings){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();closeSettings.focus();}});
 settings.addEventListener('click',e=>{if(e.target===settings){const r=settings.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)settings.close();}});
 
 // Anaesthetic and depth belong together; screen choice stays in the toolbar.
@@ -96,7 +96,7 @@ function presentationUI(on){
  const b=$('fullScreen'),label=on?'Exit full screen':'Enter full screen';b.innerHTML=icon(on?'collapse':'expand');b.title=label;b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(on));
  syncDemoControls();dirty=true;window.dispatchEvent(new Event('resize'));scheduleFit();
 }
-$('fullScreen').addEventListener('click',async()=>{speedControl.open=false;if(workspace.classList.contains('presenting')){if(document.fullscreenElement)await document.exitFullscreen();presentationUI(false);}else{presentationUI(true);try{if(workspace.requestFullscreen)await workspace.requestFullscreen();}catch{}}});
+$('fullScreen').addEventListener('click',async()=>{speedControl.open=false;if(workspace.classList.contains('presenting')){presentationUI(false);try{if(document.fullscreenElement)await document.exitFullscreen();}catch{}}else{presentationUI(true);try{if(workspace.requestFullscreen)await workspace.requestFullscreen();}catch{}}});
 document.addEventListener('fullscreenchange',()=>presentationUI(document.fullscreenElement===workspace));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.fullscreenElement&&!settings.open&&!learningSheet.open&&!e.defaultPrevented)presentationUI(false);});
 
@@ -168,7 +168,7 @@ learningSheet.addEventListener('click',e=>{if(e.target===learningSheet){const r=
 learningSheet.addEventListener('keydown',e=>{
  if(e.key==='Escape')e.stopPropagation();
  if(e.key!=='Tab')return;
- const items=[...learningSheet.querySelectorAll('button,summary,input,select,a[href]')].filter(el=>el.getClientRects().length&&!el.disabled),first=items[0],last=items.at(-1);
+ const items=[...learningSheet.querySelectorAll('button,summary,input,select,a[href]')].filter(el=>{const d=el.closest('details:not([open])');return (!d||el===d.querySelector(':scope>summary'))&&el.getClientRects().length&&!el.disabled;}),first=items[0],last=items.at(-1);
  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
 });

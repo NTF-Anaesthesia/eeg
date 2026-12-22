@@ -61,8 +61,8 @@ const CASES={
 function wsTrendStart(){ADV.pre=null;ADV.review=null;ADV.win=5;ADV.t0=ADV.cut=Math.floor(simT);ADV.hc=null;if(typeof advInval==='function')advInval();}
 // start a case: awake pre-roll so the index and raw EEG are settled (the trend starts empty), a fresh timeline, the pump set for this patient, then the steps
 function startCase(id){const c=CASES[id];if(!c||TL.busy)return false;stopStory();learningFocus=null;
- nmReset();setNmb('off');mods.elderly=mods.emg=mods.diathermy=mods.blink=mods.warmer=false;for(const [k,el] of SMODS)$(el).checked=false;$('mElder').checked=false;
- eng.stT=R.eng.stT=0;pumpStart();PUMP.opioid=false;PUMP.model=c.model;PUMP.pt=Object.assign({},c.pt);pumpModes();pumpUI();snapAll();
+ nmReset();setNmb('off');mods.elderly=mods.emg=mods.diathermy=mods.blink=mods.warmer=mods.n2oTrans=mods.hypothermia=mods.ecg=false;if(typeof syncClinicalStates==='function')syncClinicalStates();for(const [k,el] of SMODS)$(el).checked=false;$('mElder').checked=false;
+ eng.stT=R.eng.stT=0;pumpStart();PUMP.opioid=false;PUMP.model=c.model;PUMP.pt=Object.assign({},c.pt);pumpModes();pumpApply();pumpUI();snapAll();
  step(300*FS);stepR(300*FS);simT+=300;wsTrendStart();
  TL.snaps=[];TL.events=[];TL.key='';TL.t0=simT;TL.max=simT;tim.sup=tim.low=R.tim.sup=R.tim.low=0;PUMP.hist=[];
  story={t0:simT,i:-1,case:id,steps:c.steps};runStory();tlSnap();tlAfter();if(!window.speedPicked)setSpeed(5);if(paused)$('pause').click();
