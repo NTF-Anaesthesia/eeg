@@ -1,0 +1,330 @@
+/* Opt-in collapsible live 0-30 Hz Power Spectral Density (PSD) / Compressed Spectral Array (CSA) teaching panel.
+   Docked cleanly outside the monitor bezel; collapsed/hidden by default so monitor faces and teaching slides stay untouched. */
+
+#monitor #psdToggle{
+  width:auto;
+  min-width:44px;
+  gap:6px;
+  padding:8px 11px;
+  background:transparent;
+  color:var(--fg-2,#504e47);
+  font:500 14px/1 var(--f-body);
+}
+#monitor #psdToggle:hover{
+  background:var(--soft,#e9e5dc);
+  color:var(--accent);
+}
+#monitor #psdToggle[aria-pressed=true]{
+  background:var(--accent);
+  color:var(--accent-ink);
+}
+#monitor #psdToggle svg{
+  width:20px;
+  height:20px;
+  flex:none;
+}
+@media (max-width:420px){
+  #monitor #psdToggle span{
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip:rect(0 0 0 0);
+  }
+  #monitor #psdToggle{
+    padding:10px;
+  }
+}
+
+/* Panel shell: light tokens matching main page and NUHS workshop page; dark plot canvas inside. */
+#psdPanel[hidden]{
+  display:none!important;
+}
+#psdPanel{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  display:grid;
+  gap:8px;
+  padding:10px 12px 10px;
+  background:var(--paper,#fdfbf6);
+  border:1px solid var(--line);
+  color:var(--fg);
+}
+.psd-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 12px;
+  min-width:0;
+}
+.psd-title-group{
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  min-width:0;
+  margin-right:auto;
+}
+#psdTitle{
+  margin:0;
+  font:600 15px/1.25 var(--f-body);
+  color:var(--fg);
+  letter-spacing:-0.01em;
+}
+.psd-sub{
+  font:500 12px/1.2 var(--f-mono);
+  color:var(--muted);
+  white-space:nowrap;
+}
+.psd-metrics{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 12px;
+  font:600 13px/1.2 var(--f-mono);
+  font-variant-numeric:tabular-nums;
+}
+.psd-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:3px 8px;
+  background:#0a1018;
+  color:#e8f0fb;
+  border:1px solid #223047;
+  font-size:12px;
+  line-height:1.25;
+}
+.psd-chip .psd-dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  flex:none;
+}
+.psd-chip.sef .psd-dot{background:#ffffff}
+.psd-chip.mf .psd-dot{background:#c28eff}
+.psd-chip b{
+  font-weight:600;
+  color:#9ab0ce;
+}
+.psd-status{
+  font:600 12px/1.2 var(--f-mono);
+  color:var(--bad,#9b1c1c);
+}
+.psd-status:empty{display:none}
+.psd-controls{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-shrink:0;
+}
+.psd-seg{
+  display:inline-flex;
+  background:var(--soft,#eae6de);
+  padding:2px;
+  gap:2px;
+}
+.psd-seg[hidden]{display:none!important}
+.psd-seg button{
+  min-height:44px;
+  min-width:44px;
+  padding:6px 11px;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  color:var(--fg-2,#504e47);
+  font:500 13px/1 var(--f-body);
+  cursor:pointer;
+}
+.psd-seg button:hover{
+  color:var(--accent);
+}
+.psd-seg button[aria-pressed=true]{
+  background:var(--paper,#fdfbf6);
+  color:var(--accent);
+  font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.12);
+}
+#monitor #psdClose{
+  width:44px;
+  height:44px;
+}
+.psd-stage{
+  width:100%;
+  min-width:0;
+  background:#05080f;
+  border:1px solid #1d2838;
+  overflow:hidden;
+}
+#cPsd{
+  display:block;
+  width:100%;
+  height:196px;
+}
+.psd-foot{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px 14px;
+  font:400 12px/1.35 var(--f-body);
+  color:var(--muted);
+}
+.psd-bands{
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px 10px;
+  font-family:var(--f-mono);
+  font-size:11px;
+}
+
+/* Keep monitor and live PSD panel visible together on desktop/iPad when opened.
+   Zero effect when collapsed (data-psd is absent). */
+@media (min-width:1101px) and (min-height:700px){
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting) .screens{
+    height:clamp(260px,calc(100svh - 610px),680px);
+  }
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting) #observationNotes{
+    max-height:calc(100svh - 500px);
+  }
+}
+@media (min-width:1101px) and (min-height:700px) and (max-height:900px){
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting) .screens{
+    height:clamp(210px,calc(100svh - 560px),440px);
+  }
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting) #observationNotes{
+    max-height:calc(100svh - 460px);
+  }
+}
+
+/* Portrait monitor desktop layout (3-row grid -> 4th full-width row when PSD is open) */
+@media (min-width:1101px) and (min-height:551px){
+  #monitor[data-skin=sedline][data-psd=open]{
+    grid-template-rows:auto minmax(0,1fr) auto auto;
+    height:auto;
+    min-height:clamp(480px,calc(100svh - 120px),1400px);
+  }
+  #monitor[data-skin=sedline][data-psd=open] .screens{
+    height:clamp(360px,calc(100svh - 370px),1020px);
+  }
+  #monitor[data-skin=sedline][data-psd=open] #psdPanel{
+    grid-column:1/-1;
+    grid-row:4;
+    margin-top:12px;
+  }
+}
+
+/* Fullscreen / presentation mode when PSD is open */
+#monitor.presenting[data-psd=open]{
+  grid-template-rows:auto minmax(0,1fr) auto;
+}
+#monitor.presenting[data-psd=open] #cPsd{
+  height:146px;
+}
+#monitor.presenting[data-psd=open] .psd-foot{
+  display:none;
+}
+
+/* Workshop page (NUHS tokens & 44 px touch controls) */
+.ws-page #monitor #psdToggle{
+  border:1px solid var(--n-navy);
+  border-radius:5px;
+  color:var(--n-navy);
+  background:#fff;
+  font-weight:600;
+}
+.ws-page #monitor #psdToggle:hover{
+  background:var(--soft,#e8eef5);
+}
+.ws-page #monitor #psdToggle[aria-pressed=true]{
+  background:var(--n-navy);
+  color:#fff;
+}
+.ws-page #psdPanel{
+  border-radius:5px;
+  border-color:var(--n-line);
+  background:#fff;
+}
+.ws-page #psdTitle{
+  color:var(--n-navy);
+  font-size:17px;
+}
+.ws-page .psd-seg{
+  background:#e8eef5;
+  border-radius:5px;
+}
+.ws-page .psd-seg button{
+  border-radius:4px;
+  color:var(--n-navy);
+  font-size:15px;
+  font-weight:600;
+}
+.ws-page .psd-seg button[aria-pressed=true]{
+  background:var(--n-navy);
+  color:#fff;
+  box-shadow:none;
+}
+.ws-page #monitor.presenting[data-psd=open]{
+  grid-template-rows:auto auto minmax(0,1fr) auto!important;
+}
+
+/* Responsive sizing on tablet & phone */
+@media (max-width:1100px){
+  #psdPanel{padding:8px 10px;gap:6px}
+  #cPsd{height:164px}
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting):not(.mobile-app) .screens{
+    height:auto;
+    aspect-ratio:3/2;
+    align-items:flex-start;
+  }
+  body:not(.ws-page) #monitor[data-skin=sedline][data-psd=open]:not(.presenting):not(.mobile-app) .screens{
+    aspect-ratio:auto;
+    height:clamp(340px,calc(100svh - 420px),680px);
+  }
+}
+@media (max-height:900px) and (min-width:640px){
+  #psdPanel{padding:8px 10px;gap:6px}
+  #cPsd{height:156px}
+}
+@media (max-width:650px){
+  #psdPanel{padding:6px 8px;gap:5px}
+  .psd-head{gap:4px 8px}
+  .psd-sub{display:none}
+  .psd-metrics{width:100%;justify-content:flex-start}
+  #cPsd{height:136px}
+  .psd-foot{font-size:11px;gap:2px 8px}
+}
+@media (max-width:1100px) and (max-height:540px) and (min-width:640px){
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting):not(.mobile-app) .live-workspace{
+    grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);
+    grid-template-rows:auto auto;
+    align-items:start;
+    gap:8px 12px;
+  }
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting):not(.mobile-app) .screens{
+    grid-column:1;
+    grid-row:1;
+    height:auto;
+    aspect-ratio:3/2;
+    align-items:flex-start;
+  }
+  body:not(.ws-page) #monitor[data-skin=sedline][data-psd=open]:not(.presenting):not(.mobile-app) .screens{
+    aspect-ratio:auto;
+    height:clamp(220px,calc(100svh - 110px),320px);
+  }
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting):not(.mobile-app) #psdPanel{
+    grid-column:2;
+    grid-row:1;
+    padding:6px 8px;
+    gap:4px;
+  }
+  body:not(.ws-page) #monitor[data-psd=open]:not(.presenting):not(.mobile-app) .panel{
+    grid-column:1/-1;
+    grid-row:2;
+  }
+}
+@media (max-height:540px){
+  .psd-sub{display:none}
+  #cPsd{height:144px}
+  .psd-foot{display:none}
+}
