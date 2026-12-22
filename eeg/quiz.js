@@ -102,6 +102,7 @@ function qzAsk(i){const cp=QUIZ[qz.case][i];qz.i=i;qz.open=true;
  }else{
   if(!paused)$('pause').click();
   if(!qz.snaps[i]&&typeof tlCaptureExact==='function')qz.snaps[i]=tlCaptureExact();
+  if(typeof tlDraw==='function')tlDraw();
  }
  qzLocks();
  const n=QUIZ[qz.case].length;
