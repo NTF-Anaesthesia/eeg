@@ -42,7 +42,7 @@ function sedBuild(){if(SED.built)return;SED.built=true;sedLoad();
 function sedPre(){if(SED.pre)return;const A=advPool(0,60),first=HIST.length?HIST[0].n:1,N=1800,rnd=advRng(77),pre={L:[],R:[]},emaB={L:null,R:null};let dbp={L:null,R:null};
  for(let i=0;i<N;i++){const u=i/N,n=first-N+i,off=1.2*Math.sin(u*9+1)+.8*Math.sin(u*23);
   for(const s of ['L','R']){const a=A[Math.floor(rnd()*A.length)],sg=s==='L'?1:-1;let b=a.bis+3.5*clampv(1-u*6,0,1)+1.5*Math.sin(u*17+(s==='R'?1.3:0));emaB[s]=emaB[s]==null?b:emaB[s]*.8+b*.2;
-   pre[s].push({n,db:a.db,sef:a.sef,mf:a.mf,bis:emaB[s],bsr:a.bsr,emg:a.emg,sqi:92+Math.floor(rnd()*7),tp:a.tp+sg*off*.6,art:rnd()<.004?1:0,sp:0,st:0,bc:0,amp:20,ce:0});}}
+   pre[s].push({n,db:a.db,db30:a.db30,sef:a.sef,mf:a.mf,bis:emaB[s],bsr:a.bsr,emg:a.emg,sqi:92+Math.floor(rnd()*7),tp:a.tp+sg*off*.6,art:rnd()<.004?1:0,sp:0,st:0,bc:0,amp:20,ce:0});}}
  SED.pre=pre;SED.hc=null;}
 // ----- hit regions: transparent buttons over the canvas, placed in design pixels (they carry the labels for keyboards and screen readers) -----
 function sedHits(){const L=sedLay(),k=SED.view+'|'+SED.range+'|'+JSON.stringify(SED.exp)+'|'+SED.set.placement+'|'+SED.set.smart+'|'+SED.strip+'|'+(SED.pop?SED.pop.kind:'')+'|'+SED.set.standby+'|'+SED.set.layout;if(SED._hk===k)return;SED._hk=k;

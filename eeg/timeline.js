@@ -26,14 +26,15 @@ function tlSnap(){const L=tlChan();swapCh();let Rr;try{Rr=tlChan();}finally{swap
 // with the TCI pump on, the mix changes every step: mark the pump's settings instead
 function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.emg,mods.diathermy,mods.blink,mods.nmbMode].join();}
 // called by app.js's frame loop after each step: save points, drug-change marks on the bar
-function tlTick(){if(TL.busy||document.readyState==='loading')return;if(TL.t0==null){TL.t0=simT;tlSnap();}
+// wait until synchronous scripts (pump.js, ws-page.js) finish loading before taking the first snapshot
+function tlTick(){if(TL.busy||typeof document!=='undefined'&&document.readyState==='loading')return;if(TL.t0==null){TL.t0=simT;tlSnap();}
  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();
  const k=tlKey();if(k!==TL.key){if(TL.key)TL.events.push(simT);TL.key=k;}
  if(simT>TL.max)TL.max=simT;const now=performance.now();if(!(now-TL._d<250)){TL._d=now;tlDraw();}}
 // run the simulation on by `secs` seconds of simulated time, in 1 s steps (no screen updates in between)
 function tlRun(secs){for(let s=0;s<secs;s++){const need=Math.floor((simT+1)*FS)-Math.floor(simT*FS);simT+=1;nmStep(1);if(typeof pumpStep==='function')pumpStep(1);step(need);stepR(need);runStory();
   const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}
- if(secs>0&&typeof pumpRead==='function'&&typeof PUMP!=='undefined'&&PUMP.on)pumpRead();}
+ if(typeof pumpRead==='function')pumpRead();}
 function tlAfter(){dirty=true;
  // marks made in the dropped part of the case go too
  try{if(typeof MT!=='undefined'){MT.hc=null;MT.gaps=MT.gaps.filter(g=>g.t<=simT);}}catch(e){}
@@ -41,6 +42,7 @@ function tlAfter(){dirty=true;
  try{if(typeof SED!=='undefined'){SED.hc=null;SED.full=true;SED.eg=null;SED.D=null;SED.outSince=null;const n=HIST.length?HIST[HIST.length-1].n:simT;SED.gaps=SED.gaps.filter(g=>g[0]<=n);if(SED._gapOpen!=null&&SED._gapOpen>n)SED._gapOpen=null;}}catch(e){}
  try{if(typeof PV!=='undefined'){PV.wv=null;PV.dirty=true;}}catch(e){}
  try{snapshotEx();}catch(e){}
+ try{if(typeof pumpRead==='function')pumpRead();}catch(e){}
  if(typeof pumpUI==='function'&&typeof PUMP!=='undefined'&&PUMP.on)pumpUI();
  TL.key=tlKey();tlDraw();}
 function tlSyncPause(state){paused=!!state;const p=$('pause');
@@ -59,9 +61,9 @@ function tlJump(T,opts){if(TL.busy||TL.lock)return false; // TL.lock: the worksh
   stopStory();tlSetUi(s.ui);
   if(restore){if(restore.histL)HIST=restore.histL.filter(c=>c.n<=s.L.lastN);if(restore.histR)R.HIST=restore.histR.filter(c=>c.n<=s.R.lastN);}
   tlSetChan(s.L,mods);swapCh();try{tlSetChan(s.R,modsR);}finally{swapCh();}
-  simT=s.t; // pumpLoad trims concentration history at the restored time
+  simT=s.t; // pumpLoad/pumpTrim trim concentration history at the restored time
   if(restore&&restore.pumpHist&&typeof PUMP!=='undefined')PUMP.hist=restore.pumpHist.filter(h=>h.t<=simT);
-  if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();if(typeof PUMP!=='undefined')PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
+  if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();if(typeof pumpTrim==='function')pumpTrim();}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
   if(restore){TL.snaps=snaps.slice(0,i+1);TL.events=restore.events?restore.events.filter(t=>t<=simT):[];if(restore.max>TL.max)TL.max=restore.max;}
   else{TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);}
   $('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)
