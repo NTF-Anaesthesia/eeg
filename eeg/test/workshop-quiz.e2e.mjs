@@ -74,6 +74,10 @@ try{
    assert.ok(headingVisible,`${label}: opening the quiz scrolls its heading into view`);
    await page.click('#quizCheck');await page.click('#quizNext');
    assert.ok(await page.locator('#quizCard').isHidden(),`${label}: Continue closes the quiz`);
+   if(presenting){
+    await page.click('#fullScreen');
+    await page.waitForFunction(()=>!workspace.classList.contains('presenting')&&!document.fullscreenElement);
+   }
   }
  }
  assert.deepEqual(errors,[]);
