@@ -121,7 +121,7 @@ function advClick(e){const el=e.target.closest('[data-a]'),a=el&&el.dataset.a,v=
   case 'vol':ADV.vol_=!ADV.vol_;return;
   case 'setvol':ADV.vol=+v;advMsg('Testing alarm volume');advBeep(1,880);return;
   case 'alist':ADV.list=!ADV.list;return;
-  case 'lr':ADV.hemi=ADV.hemi==='L'?'R':'L';advChrome();advHeaders();advInval();advNumerics();return;
+  case 'lr':ADV.hemi=ADV.hemi==='L'?'R':'L';advChrome();advHeaders();advInval();advNumerics();if(typeof psdDraw==='function')psdDraw();return;
   case 'gt':ADV.view=ADV.view==='graphs'?'chart':'graphs';advView();return;
   case 'next':ADV.msgI++;ADV.msgT=Date.now();return;
   case 'check':{const n=ADV.msgs.length;if(n){const m=ADV.msgs[ADV.msgI%n];ADV.msgs=ADV.msgs.filter(x=>x!==m);ADV.msgT=Date.now();}return;}

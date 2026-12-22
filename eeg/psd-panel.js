@@ -5,6 +5,7 @@
   'use strict';
 
   const PSD_MAX_HZ = 30;
+  const PSD_NB = 61; // 0 to 30 Hz inclusive at 0.5 Hz bins (k = 0..60)
   const PSD_BANDS = [
     { id: 'delta', sym: 'δ', name: 'Delta', lo: 0.5, hi: 4, tint: 'rgba(96,160,255,0.09)', col: '#78b4ff' },
     { id: 'theta', sym: 'θ', name: 'Theta', lo: 4, hi: 8, tint: 'rgba(78,205,172,0.07)', col: '#5cd6b8' },
@@ -16,14 +17,33 @@
     return Math.max(lo, Math.min(hi, v));
   }
 
+  function psdColLen(col, maxBins) {
+    if (!col || !col.db) return 0;
+    const avail = col.db.length + (Number.isFinite(col.db30) ? 1 : 0);
+    return maxBins ? Math.min(maxBins, avail) : avail;
+  }
+
+  function psdBinAt(col, k) {
+    if (!col || !col.db || !col.db.length) return -40;
+    if (k < col.db.length) return col.db[k];
+    if (k === col.db.length && Number.isFinite(col.db30)) return col.db30;
+    return col.db[col.db.length - 1];
+  }
+
+  function psdColSpectrum(col, len) {
+    const out = new Float32Array(len);
+    for (let k = 0; k < len; k++) out[k] = psdBinAt(col, k);
+    return out;
+  }
+
   // Average linear power across up to maxWindow recent matching epochs so peaks stand out while remaining live every second.
   function psdSmoothSpectrum(cols, maxWindow, nb) {
     maxWindow = maxWindow || 5;
-    nb = nb || 60;
+    nb = nb || PSD_NB;
     if (!cols || !cols.length) return null;
     const latest = cols[cols.length - 1];
     if (!latest || !latest.db) return null;
-    const len = Math.min(nb, latest.db.length);
+    const len = psdColLen(latest, nb);
     const wantClean = !latest.sp && !latest.art && latest.sqi >= 15;
     const picked = [];
     const scanMax = Math.min(cols.length, wantClean ? maxWindow * 2 : 2);
@@ -42,13 +62,13 @@
     for (let k = 0; k < len; k++) {
       let sumP = 0;
       for (let j = 0; j < picked.length; j++) {
-        sumP += Math.pow(10, picked[j].db[k] / 10);
+        sumP += Math.pow(10, psdBinAt(picked[j], k) / 10);
       }
       db[k] = 10 * Math.log10(Math.max(1e-6, sumP / picked.length));
     }
     return {
       db,
-      rawDb: latest.db,
+      rawDb: psdColSpectrum(latest, len),
       nAvg: picked.length,
       suppressed: !!latest.sp,
       artefact: !!latest.art,
@@ -111,7 +131,7 @@
   function psdCsaSlices(cols, maxSlices, strideSec, nb) {
     maxSlices = maxSlices || 22;
     strideSec = strideSec || 4;
-    nb = nb || 60;
+    nb = nb || PSD_NB;
     if (!cols || !cols.length) return [];
     const n = cols.length;
     const step = n < maxSlices * strideSec ? Math.max(1, Math.floor(n / maxSlices)) : strideSec;
@@ -123,10 +143,10 @@
     const lastN = cols[n - 1].n ?? n - 1;
     return indices.map((idx) => {
       const c = cols[idx];
-      const len = Math.min(nb, c.db.length);
+      const len = psdColLen(c, nb);
       const db = new Float32Array(len);
       if (c.sp) {
-        for (let k = 0; k < len; k++) db[k] = c.db[k];
+        for (let k = 0; k < len; k++) db[k] = psdBinAt(c, k);
       } else {
         const i0 = Math.max(0, idx - 1);
         const i1 = Math.min(n - 1, idx + 1);
@@ -136,21 +156,48 @@
           for (let j = i0; j <= i1; j++) {
             const cj = cols[j];
             if (!cj || !cj.db || cj.sp) continue;
-            sumP += Math.pow(10, cj.db[k] / 10);
+            sumP += Math.pow(10, psdBinAt(cj, k) / 10);
             cnt++;
           }
-          db[k] = cnt ? 10 * Math.log10(Math.max(1e-6, sumP / cnt)) : c.db[k];
+          db[k] = cnt ? 10 * Math.log10(Math.max(1e-6, sumP / cnt)) : psdBinAt(c, k);
         }
       }
+      const validMetrics = c.sqi >= 15 && c.bis !== null;
       return {
         db,
-        sef: c.sqi >= 15 ? c.sef : null,
-        mf: c.sqi >= 15 ? c.mf : null,
+        sef: validMetrics ? c.sef : null,
+        mf: validMetrics ? c.mf : null,
         suppressed: !!c.sp,
         sqi: c.sqi,
         ageSec: Math.max(0, lastN - (c.n ?? idx)),
       };
     });
+  }
+
+  // SedLine per-side SEF/MF availability (matches sedVals / sedNums / sedFmt in sed-draw.js).
+  function psdSedLineMetrics(latest, sim) {
+    const disc = !!(sim && sim.disc);
+    const none = !!(sim && sim.none);
+    const off = !!(sim && sim.off);
+    if (disc || none || off) {
+      return {
+        sef: null,
+        mf: null,
+        sensorBlank: true,
+        sideBlank: true,
+        statusText: disc ? 'Disconnected' : none ? 'No sensor' : 'Sensor off',
+        overlayText: disc ? 'Sensor disconnected' : none ? 'No sensor connected' : 'Sensor off patient',
+      };
+    }
+    const sideBlank = !latest || latest.sqi < 15 || latest.bis == null;
+    return {
+      sef: !sideBlank && latest.sef != null ? latest.sef : null,
+      mf: !sideBlank && latest.mf != null ? latest.mf : null,
+      sensorBlank: false,
+      sideBlank,
+      statusText: '',
+      overlayText: '',
+    };
   }
 
   function psdDbRange(monObj) {
@@ -163,12 +210,14 @@
 
   const PSD_MODEL = {
     PSD_MAX_HZ,
+    PSD_NB,
     PSD_BANDS,
     psdSmoothSpectrum,
     psdBandPower,
     psdMarkerX,
     psdTagLayout,
     psdCsaSlices,
+    psdSedLineMetrics,
     psdDbRange,
   };
   root.PSD_MODEL = PSD_MODEL;
@@ -247,7 +296,26 @@
       '<span id="psdCaption">Bar height and colour match the DSA power scale (dB).</span>' +
     '</div>';
 
-  simEl.after(panelEl);
+  const stageEl = monEl.querySelector('.screens');
+
+  function isStackedLayout() {
+    if (monEl.classList.contains('presenting') || monEl.classList.contains('mobile-app')) return false;
+    if (document.body.classList.contains('ws-page')) {
+      return window.matchMedia('(orientation:portrait),(max-width:639px)').matches;
+    }
+    return window.matchMedia('(max-width:1100px)').matches;
+  }
+
+  function placePsdPanel() {
+    const wantInline = isStackedLayout() && stageEl && stageEl.parentNode;
+    if (wantInline) {
+      if (panelEl.previousElementSibling !== stageEl) stageEl.after(panelEl);
+    } else if (panelEl.previousElementSibling !== simEl) {
+      simEl.after(panelEl);
+    }
+  }
+
+  placePsdPanel();
 
   const cPsd = document.getElementById('cPsd');
   const sefEl = document.getElementById('psdSefVal');
@@ -262,20 +330,18 @@
   let psdOpen = false;
   let psdMode = 'psd'; // 'psd' | 'csa'
   let psdSide = 'L';   // 'L' | 'R'
-  let psdSideManual = false;
   let drawCount = 0;
 
   function isBilateralActive() {
     if (typeof mon === 'undefined') return false;
     if (mon.skin === 'advance') return typeof ADV !== 'undefined' && ADV.ch === 4;
-    if (mon.skin === 'classic') return false;
-    const bs = document.getElementById('bilSum');
-    return !!(bs && !bs.hidden && typeof R !== 'undefined' && R.COLS && R.COLS.length);
+    if (mon.skin === 'sedline') return typeof R !== 'undefined' && !!(R.COLS && R.COLS.length);
+    return false;
   }
 
   function effectiveSide() {
     if (!isBilateralActive()) return 'L';
-    if (mon.skin === 'advance' && typeof ADV !== 'undefined' && !psdSideManual) {
+    if (mon.skin === 'advance' && typeof ADV !== 'undefined') {
       return ADV.hemi === 'R' ? 'R' : 'L';
     }
     return psdSide;
@@ -289,6 +355,8 @@
     let mf = isRight && typeof R !== 'undefined' ? R.lastMf : (typeof lastMf !== 'undefined' ? lastMf : null);
     let disc = false;
     let review = false;
+    let statusOverride = '';
+    let overlayOverride = '';
 
     if (typeof mon !== 'undefined' && mon.skin === 'advance' && typeof ADV !== 'undefined') {
       if (ADV.review && ADV.review.t != null && typeof advHist === 'function' && typeof advLb === 'function') {
@@ -308,7 +376,21 @@
 
     const latest = cols.length ? cols[cols.length - 1] : null;
     const sqi = latest ? latest.sqi : 0;
-    const blank = disc || !latest || sqi < 15;
+    let blank = disc || !latest || sqi < 15;
+
+    if (typeof mon !== 'undefined' && mon.skin === 'sedline') {
+      const sim = typeof SED !== 'undefined' && SED.sim ? SED.sim : null;
+      const sed = psdSedLineMetrics(latest, sim);
+      if (sed.sensorBlank) {
+        disc = true;
+        blank = true;
+        statusOverride = sed.statusText;
+        overlayOverride = sed.overlayText;
+      }
+      sef = sed.sef;
+      mf = sed.mf;
+    }
+
     return {
       side,
       cols,
@@ -319,6 +401,8 @@
       blank,
       disc,
       review,
+      statusOverride,
+      overlayOverride,
       suppressed: !!(latest && latest.sp),
       artefact: !!(latest && latest.art),
     };
@@ -503,7 +587,7 @@
     ctx.restore();
 
     const df = typeof DF !== 'undefined' ? DF : 0.5;
-    const nb = typeof NB !== 'undefined' ? NB : 60;
+    const nb = (typeof NB !== 'undefined' ? NB : 60) + 1;
     const sm = !ch.disc ? psdSmoothSpectrum(ch.cols, 5, nb) : null;
 
     if (sm && !ch.disc) {
@@ -550,8 +634,9 @@
         if (k === 1) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      // Extend cleanly to 30 Hz
-      if (nBins > 1) ctx.lineTo(fx(PSD_MAX_HZ), Y(sm.db[nBins - 1]));
+      if (nBins > 1 && (nBins - 1) * df < PSD_MAX_HZ) {
+        ctx.lineTo(fx(PSD_MAX_HZ), Y(sm.db[nBins - 1]));
+      }
       ctx.stroke();
       ctx.restore();
     }
@@ -565,7 +650,7 @@
       ctx.fillStyle = '#ffb454';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(ch.disc ? 'Sensor disconnected' : 'Poor signal quality (SQI < 15)', g.x + g.w / 2, g.y + g.h / 2);
+      ctx.fillText(ch.overlayOverride || (ch.disc ? 'Sensor disconnected' : 'Poor signal quality (SQI < 15)'), g.x + g.w / 2, g.y + g.h / 2);
     }
 
     if (sm && sm.suppressed && !ch.blank) {
@@ -590,7 +675,7 @@
     drawBandBackdrop(ctx, g, compact);
 
     const df = typeof DF !== 'undefined' ? DF : 0.5;
-    const nb = typeof NB !== 'undefined' ? NB : 60;
+    const nb = (typeof NB !== 'undefined' ? NB : 60) + 1;
     const rng = psdDbRange(typeof mon !== 'undefined' ? mon : null);
     const fx = (f) => g.x + (f / PSD_MAX_HZ) * g.w;
 
@@ -631,7 +716,7 @@
           const norm = clamp((sl.db[k] - rng.lo) / (rng.hi - rng.lo), 0, 1);
           pts.push([fx(k * df), yBase - norm * peakH]);
         }
-        if (pts.length) {
+        if (pts.length && (sl.db.length - 1) * df < PSD_MAX_HZ) {
           pts.push([fx(PSD_MAX_HZ), pts[pts.length - 1][1]]);
         }
 
@@ -714,7 +799,7 @@
       ctx.fillStyle = '#ffb454';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(ch.disc ? 'Sensor disconnected' : 'Poor signal quality (SQI < 15)', g.x + g.w / 2, g.y + g.h / 2);
+      ctx.fillText(ch.overlayOverride || (ch.disc ? 'Sensor disconnected' : 'Poor signal quality (SQI < 15)'), g.x + g.w / 2, g.y + g.h / 2);
     }
   }
 
@@ -739,7 +824,7 @@
     if (sefEl.textContent !== sefTxt) sefEl.textContent = sefTxt;
     if (mfEl.textContent !== mfTxt) mfEl.textContent = mfTxt;
 
-    const statusTxt = ch.disc ? 'Disconnected' : ch.blank ? 'Poor signal' : ch.artefact ? 'Artefact' : ch.suppressed ? 'Suppressed' : '';
+    const statusTxt = ch.statusOverride || (ch.disc ? 'Disconnected' : ch.blank ? 'Poor signal' : ch.artefact ? 'Artefact' : ch.suppressed ? 'Suppressed' : '');
     if (statusEl.textContent !== statusTxt) statusEl.textContent = statusTxt;
 
     const cap = psdMode === 'csa'
@@ -750,13 +835,15 @@
 
   function psdDraw() {
     if (!psdOpen || panelEl.hidden) return;
+    placePsdPanel();
     const ch = readMonitorChannel();
     syncPsdControls(ch);
     const { ctx, w, h } = fitPsdCanvas();
     let sm = null;
+    const nb = (typeof NB !== 'undefined' ? NB : 60) + 1;
     if (psdMode === 'csa') {
       drawCsaPlot(ctx, w, h, ch);
-      sm = !ch.disc ? psdSmoothSpectrum(ch.cols, 5, typeof NB !== 'undefined' ? NB : 60) : null;
+      sm = !ch.disc ? psdSmoothSpectrum(ch.cols, 5, nb) : null;
     } else {
       sm = drawPsdPlot(ctx, w, h, ch);
     }
@@ -778,6 +865,7 @@
 
   function psdSetOpen(open) {
     psdOpen = !!open;
+    placePsdPanel();
     panelEl.hidden = !psdOpen;
     toggleBtn.setAttribute('aria-pressed', String(psdOpen));
     toggleBtn.setAttribute('aria-expanded', String(psdOpen));
@@ -788,6 +876,7 @@
     if (typeof scheduleFit === 'function') scheduleFit();
     if (psdOpen) {
       requestAnimationFrame(() => {
+        placePsdPanel();
         if (typeof wsRow === 'function') wsRow();
         if (typeof fitMonitor === 'function') fitMonitor();
         psdDraw();
@@ -816,19 +905,39 @@
 
   sideSeg.querySelectorAll('button').forEach((b) => {
     b.addEventListener('click', () => {
-      psdSide = b.dataset.psdSide === 'R' ? 'R' : 'L';
-      psdSideManual = true;
+      const nextSide = b.dataset.psdSide === 'R' ? 'R' : 'L';
+      psdSide = nextSide;
+      if (typeof mon !== 'undefined' && mon.skin === 'advance' && typeof ADV !== 'undefined' && ADV.ch === 4) {
+        if (ADV.hemi !== nextSide) {
+          ADV.hemi = nextSide;
+          if (typeof advChrome === 'function') advChrome();
+          if (typeof advHeaders === 'function') advHeaders();
+          if (typeof advInval === 'function') advInval();
+          if (typeof advNumerics === 'function') advNumerics();
+        }
+      }
       psdDraw();
     });
   });
 
-  // Redraw when resizing or orientation changes
+  // Redraw and reposition when resizing, orientation changes, or presentation mode toggles
   if (typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(() => {
       if (psdOpen) psdDraw();
     }).observe(panelEl);
   }
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => {
+      placePsdPanel();
+      if (psdOpen) psdDraw();
+    }).observe(monEl, { attributes: true, attributeFilter: ['class'] });
+  }
   window.addEventListener('resize', () => {
+    placePsdPanel();
+    if (psdOpen) psdDraw();
+  });
+  document.addEventListener('fullscreenchange', () => {
+    placePsdPanel();
     if (psdOpen) psdDraw();
   });
 

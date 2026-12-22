@@ -119,9 +119,11 @@ try {
     await raf(page);
     assert.equal(await page.locator('#psdPanel').getAttribute('data-mode'), 'psd');
 
-    // Bilateral mode on BIS Advance shows L/R toggle and reads R hemisphere values when selected
+    // Bilateral mode on BIS Advance: panel and bezel stay synchronized in both directions
     await page.click('#channelChoice [data-ch="4"]');
     await page.evaluate(() => {
+      depth = 0.05;
+      $('depth').value = 5;
       mods.asym = 'R';
       applyTarget();
       snapAll();
@@ -132,20 +134,85 @@ try {
     });
     await raf(page);
     assert.ok(await page.locator('#psdSideSeg').isVisible(), 'hemisphere L/R selector shown in bilateral mode');
+
+    // Initially synchronized on L
+    const leftBezel = await page.evaluate(() => ({
+      hemi: ADV.hemi,
+      badge: document.getElementById('aBadgeLow').textContent.trim(),
+      side: document.getElementById('psdPanel').dataset.side,
+      sefPsd: parseFloat(document.getElementById('psdPanel').dataset.sef),
+      mfPsd: parseFloat(document.getElementById('psdPanel').dataset.mf),
+      advSef: parseInt(document.getElementById('aSefL').textContent, 10),
+      advMf: parseInt(document.getElementById('aMfL').textContent, 10),
+    }));
+    assert.equal(leftBezel.hemi, 'L');
+    assert.equal(leftBezel.badge, 'L');
+    assert.equal(leftBezel.side, 'L');
+    assert.equal(Math.round(leftBezel.sefPsd), leftBezel.advSef, 'bilateral L PSD SEF95 matches visible bezel #aSefL');
+    assert.equal(Math.round(leftBezel.mfPsd), leftBezel.advMf, 'bilateral L PSD MF matches visible bezel #aMfL');
+
+    // Selecting R in the PSD panel synchronizes the BIS Advance bezel to R
     await page.click('#psdSideSeg [data-psd-side="R"]');
     await raf(page);
     const rightMatch = await page.evaluate(() => ({
+      hemi: ADV.hemi,
+      badge: document.getElementById('aBadgeLow').textContent.trim(),
+      lrChecked: document.getElementById('aLr').getAttribute('aria-checked'),
       side: document.getElementById('psdPanel').dataset.side,
       sefPsd: parseFloat(document.getElementById('psdPanel').dataset.sef),
-      sefR: R.lastSef,
       mfPsd: parseFloat(document.getElementById('psdPanel').dataset.mf),
+      advSef: parseInt(document.getElementById('aSefL').textContent, 10),
+      advMf: parseInt(document.getElementById('aMfL').textContent, 10),
+      sefR: R.lastSef,
       mfR: R.lastMf,
     }));
     assert.equal(rightMatch.side, 'R');
+    assert.equal(rightMatch.hemi, 'R', 'clicking R in PSD panel updates ADV.hemi to R');
+    assert.equal(rightMatch.badge, 'R', 'BIS Advance bezel #aBadgeLow updates to R');
+    assert.equal(rightMatch.lrChecked, 'true', 'BIS Advance bezel #aLr switch reflects R');
     assert.ok(Math.abs(rightMatch.sefPsd - rightMatch.sefR) < 0.05, 'R side PSD SEF95 matches R.lastSef');
     assert.ok(Math.abs(rightMatch.mfPsd - rightMatch.mfR) < 0.05, 'R side PSD MF matches R.lastMf');
+    assert.equal(Math.round(rightMatch.sefPsd), rightMatch.advSef, 'R side PSD SEF95 matches visible bezel #aSefL');
+    assert.equal(Math.round(rightMatch.mfPsd), rightMatch.advMf, 'R side PSD MF matches visible bezel #aMfL');
+    assert.ok(
+      Math.abs(leftBezel.sefPsd - rightMatch.sefPsd) > 1 || Math.abs(leftBezel.mfPsd - rightMatch.mfPsd) > 1,
+      'asymmetry created distinct L and R spectral metrics for sync check'
+    );
 
-    // Check BIS Vista & SedLine & Classic monitor bezel separation and SEF/MF match
+    // Clicking the BIS Advance bezel L|R switch synchronizes the PSD panel back to L
+    await page.click('#aLr');
+    await raf(page);
+    const backToLeft = await page.evaluate(() => ({
+      hemi: ADV.hemi,
+      badge: document.getElementById('aBadgeLow').textContent.trim(),
+      side: document.getElementById('psdPanel').dataset.side,
+      lPressed: document.querySelector('#psdSideSeg [data-psd-side="L"]').getAttribute('aria-pressed'),
+      sefPsd: parseFloat(document.getElementById('psdPanel').dataset.sef),
+      mfPsd: parseFloat(document.getElementById('psdPanel').dataset.mf),
+      advSef: parseInt(document.getElementById('aSefL').textContent, 10),
+      advMf: parseInt(document.getElementById('aMfL').textContent, 10),
+    }));
+    assert.equal(backToLeft.hemi, 'L');
+    assert.equal(backToLeft.badge, 'L');
+    assert.equal(backToLeft.side, 'L', 'clicking bezel #aLr updates PSD panel back to L');
+    assert.equal(backToLeft.lPressed, 'true');
+    assert.equal(Math.round(backToLeft.sefPsd), backToLeft.advSef, 'bezel->panel L SEF95 matches');
+    assert.equal(Math.round(backToLeft.mfPsd), backToLeft.advMf, 'bezel->panel L MF matches');
+
+    // Clear asymmetry and check BIS Vista, SedLine (including suppression, artefact, blanked sensors), and Classic
+    await page.evaluate(() => {
+      mods.asym = '';
+      depth = 0.57;
+      $('depth').value = 57;
+      applyTarget();
+      snapAll();
+      step(30 * FS);
+      stepR(30 * FS);
+      simT += 30;
+      dirty = true;
+    });
+    await raf(page);
+
     for (const [skin, wrapId] of [['vista', 'vistaWrap'], ['sedline', 'sedWrap'], ['classic', 'classicWrap']]) {
       await page.selectOption('#monitorChoice', skin);
       await raf(page);
@@ -165,6 +232,186 @@ try {
         assert.equal(res.psdSef, res.vSef + ' Hz', 'classic monitor #vSef matches #psdSefVal');
       }
     }
+
+    // SedLine per-side SEF availability: clean, suppression, artefact, and blanked sensor states
+    await page.selectOption('#monitorChoice', 'sedline');
+    await raf(page);
+    await page.click('#psdSideSeg [data-psd-side="L"]');
+    await raf(page);
+    const sedCleanL = await page.evaluate(() => ({
+      sedL: sedFmt('sefl', SED.N, true),
+      psdSef: document.getElementById('psdSefVal').textContent,
+    }));
+    assert.ok(sedCleanL.sedL && sedCleanL.sedL !== '--', 'SedLine clean SEFL available');
+    assert.equal(sedCleanL.psdSef, sedCleanL.sedL + ' Hz', 'SedLine clean SEFL matches panel');
+
+    // Suppression epoch while lastSef is still retained: both SedLine and panel must blank SEF/MF
+    await page.evaluate(() => {
+      depth = 1.0;
+      $('depth').value = 100;
+      applyTarget();
+      snapAll();
+      for (let i = 0; i < 12; i++) {
+        step(FS);
+        stepR(FS);
+        simT += 1;
+        if (COLS.at(-1).sp === 1) break;
+      }
+      sedInval();
+    });
+    await raf(page);
+    const sedSup = await page.evaluate(() => ({
+      latestSp: COLS.at(-1).sp,
+      retainedLastSef: lastSef,
+      sedL: sedFmt('sefl', SED.N, true),
+      bilSum: document.getElementById('bilSum').textContent,
+      psdSef: document.getElementById('psdSefVal').textContent,
+      psdMf: document.getElementById('psdMfVal').textContent,
+      dataSef: document.getElementById('psdPanel').dataset.sef,
+      status: document.getElementById('psdStatus').textContent,
+    }));
+    assert.equal(sedSup.latestSp, 1, 'reached suppressed epoch');
+    assert.ok(sedSup.retainedLastSef != null, 'engine still retains lastSef during early suppression');
+    assert.equal(sedSup.sedL, null, 'SedLine blanks SEFL on suppressed epoch');
+    assert.match(sedSup.bilSum, /SEFL -- Hz/, 'SedLine summary shows blanked SEFL');
+    assert.equal(sedSup.psdSef, '--', 'PSD panel blanks SEF95 on SedLine suppressed epoch');
+    assert.equal(sedSup.psdMf, '--', 'PSD panel blanks MF on SedLine suppressed epoch');
+    assert.equal(sedSup.dataSef, '', 'PSD dataset.sef cleared on SedLine suppressed epoch');
+    assert.equal(sedSup.status, 'Suppressed');
+
+    // Artefact on L only (while R stays clean): L blanks SEF, R retains its live SEF
+    await page.evaluate(() => {
+      depth = 0.57;
+      $('depth').value = 57;
+      applyTarget();
+      snapAll();
+      step(20 * FS);
+      stepR(20 * FS);
+      simT += 20;
+      eng.artAcc = 16;
+      step(FS);
+      stepR(FS);
+      simT += 1;
+      sedInval();
+    });
+    await raf(page);
+    const sedArtL = await page.evaluate(() => ({
+      artL: COLS.at(-1).art,
+      artR: R.COLS.at(-1).art,
+      retainedLastSef: lastSef,
+      sedL: sedFmt('sefl', SED.N, true),
+      sedR: sedFmt('sefr', SED.N, true),
+      psdSef: document.getElementById('psdSefVal').textContent,
+      psdMf: document.getElementById('psdMfVal').textContent,
+      status: document.getElementById('psdStatus').textContent,
+    }));
+    assert.equal(sedArtL.artL, true, 'L latest epoch is artefact');
+    assert.equal(sedArtL.artR, false, 'R latest epoch remains clean');
+    assert.ok(sedArtL.retainedLastSef != null, 'engine retains lastSef during single artefact second');
+    assert.equal(sedArtL.sedL, null, 'SedLine blanks SEFL during artefact');
+    assert.equal(sedArtL.psdSef, '--', 'PSD panel blanks L SEF95 on SedLine artefact');
+    assert.equal(sedArtL.psdMf, '--', 'PSD panel blanks L MF on SedLine artefact');
+    assert.equal(sedArtL.status, 'Artefact');
+
+    await page.click('#psdSideSeg [data-psd-side="R"]');
+    await raf(page);
+    const sedCleanR = await page.evaluate(() => ({
+      sedR: sedFmt('sefr', SED.N, true),
+      psdSef: document.getElementById('psdSefVal').textContent,
+    }));
+    assert.ok(sedCleanR.sedR && sedCleanR.sedR !== '--', 'SedLine R remains valid while L has artefact');
+    assert.equal(sedCleanR.psdSef, sedCleanR.sedR + ' Hz', 'PSD panel shows valid R SEF matching SEFR');
+
+    // Blanked sensor states on SedLine (disc, off, none)
+    for (const [key, expectedStatus] of [['disc', 'Disconnected'], ['off', 'Sensor off'], ['none', 'No sensor']]) {
+      await page.evaluate((k) => {
+        SED.sim[k] = true;
+        sedInval();
+      }, key);
+      await raf(page);
+      const blankRes = await page.evaluate(() => ({
+        sedBlank: SED.N.blank,
+        sedR: sedFmt('sefr', SED.N, true),
+        psdSef: document.getElementById('psdSefVal').textContent,
+        psdMf: document.getElementById('psdMfVal').textContent,
+        dataSef: document.getElementById('psdPanel').dataset.sef,
+        status: document.getElementById('psdStatus').textContent,
+      }));
+      assert.equal(blankRes.sedBlank, true, `SedLine ${key}: SED.N.blank is true`);
+      assert.equal(blankRes.sedR, null, `SedLine ${key}: SEFR blanked`);
+      assert.equal(blankRes.psdSef, '--', `SedLine ${key}: panel SEF95 blanked`);
+      assert.equal(blankRes.psdMf, '--', `SedLine ${key}: panel MF blanked`);
+      assert.equal(blankRes.dataSef, '');
+      assert.equal(blankRes.status, expectedStatus);
+      await page.evaluate((k) => {
+        SED.sim[k] = false;
+        sedInval();
+      }, key);
+      await raf(page);
+    }
+
+    // Power concentrated at 30 Hz: verify 30 Hz FFT bin flows into beta share, SEF/MF, and both PSD & CSA renders
+    await page.selectOption('#monitorChoice', 'advance');
+    await page.click('#channelChoice [data-ch="2"]');
+    await page.click('#psdModeSeg [data-psd-mode="psd"]');
+    await raf(page);
+    const tone30 = await page.evaluate(() => {
+      const origSample = eng.sample.bind(eng);
+      let idx = 0;
+      eng.sample = () => 40 * Math.sin((2 * Math.PI * 30 * idx++) / FS);
+      try {
+        step(16 * FS);
+        simT += 16;
+      } finally {
+        eng.sample = origSample;
+      }
+      dirty = true;
+      psdDraw();
+      const c = COLS.at(-1);
+      const psdWith30 = document.getElementById('cPsd').toDataURL();
+      const bandsTxt = document.getElementById('psdBands').textContent;
+      const sefTxt = document.getElementById('psdSefVal').textContent;
+      const mfTxt = document.getElementById('psdMfVal').textContent;
+      // Temporarily drop db30 across recent columns to prove canvas rendering actually reads the 30 Hz bin
+      const saved = COLS.slice(-10).map((col) => col.db30);
+      COLS.slice(-10).forEach((col) => { col.db30 = -40; });
+      psdDraw();
+      const psdWithout30 = document.getElementById('cPsd').toDataURL();
+      COLS.slice(-10).forEach((col, i) => { col.db30 = saved[i]; });
+      psdDraw();
+      return {
+        dbLen: c.db.length,
+        db295: c.db[59],
+        db30: c.db30,
+        bandsTxt,
+        sefTxt,
+        mfTxt,
+        psdWith30,
+        psdWithout30,
+      };
+    });
+    assert.equal(tone30.dbLen, 60, 'col.db keeps 60 DSA bins');
+    assert.ok(tone30.db30 > tone30.db295 + 5, `30 Hz bin (${tone30.db30.toFixed(1)} dB) exceeds 29.5 Hz (${tone30.db295.toFixed(1)} dB)`);
+    assert.equal(tone30.sefTxt, '30.0 Hz');
+    assert.equal(tone30.mfTxt, '30.0 Hz');
+    const betaMatch = tone30.bandsTxt.match(/β\s*(\d+)%/);
+    assert.ok(betaMatch && Number(betaMatch[1]) >= 95, `30 Hz tone concentrates in beta (${tone30.bandsTxt})`);
+    assert.notEqual(tone30.psdWith30, tone30.psdWithout30, 'PSD canvas plots the actual 30 Hz bin rather than extending 29.5 Hz');
+
+    // Verify CSA plot also uses the actual 30 Hz bin
+    await page.click('#psdModeSeg [data-psd-mode="csa"]');
+    await raf(page);
+    const csa30 = await page.evaluate(() => {
+      const csaWith30 = document.getElementById('cPsd').toDataURL();
+      const saved = COLS.slice(-120).map((col) => col.db30);
+      COLS.slice(-120).forEach((col) => { col.db30 = -40; });
+      psdDraw();
+      const csaWithout30 = document.getElementById('cPsd').toDataURL();
+      COLS.slice(-120).forEach((col, i) => { col.db30 = saved[i]; });
+      psdDraw();
+      return { csaWith30, csaWithout30 };
+    });
+    assert.notEqual(csa30.csaWith30, csa30.csaWithout30, 'CSA canvas plots the actual 30 Hz bin rather than extending 29.5 Hz');
 
     // Close via #psdClose and verify focus returns to #psdToggle
     await page.click('#psdClose');
@@ -219,6 +466,32 @@ try {
     await ctx.close();
   }
 
+  // 2b. Workshop page (/eeg/workshop/) in iPad portrait (820x1180): bezel + open PSD panel both visible in viewport
+  {
+    const { ctx, page } = await openPage('/eeg/workshop/', 820, 1180, true);
+    await page.click('#psdToggle');
+    await page.waitForSelector('#psdPanel:not([hidden])');
+    await raf(page);
+    const port = await page.evaluate(() => {
+      const m = document.getElementById('advWrap').getBoundingClientRect();
+      const p = document.getElementById('psdPanel').getBoundingClientRect();
+      const c = document.getElementById('cPsd').getBoundingClientRect();
+      return {
+        belowMonitor: p.top >= m.bottom - 1,
+        bezelInView: m.top >= 0 && m.bottom <= innerHeight,
+        panelInView: p.top >= 0 && p.bottom <= innerHeight + 2,
+        canvasOk: c.width >= 300 && c.height >= 120,
+        overflow: document.documentElement.scrollWidth > innerWidth + 1,
+      };
+    });
+    assert.ok(port.belowMonitor, 'workshop iPad portrait: PSD panel cleanly below monitor');
+    assert.ok(port.bezelInView, 'workshop iPad portrait: monitor bezel visible in viewport');
+    assert.ok(port.panelInView, 'workshop iPad portrait: open PSD panel visible in viewport without scrolling');
+    assert.ok(port.canvasOk, 'workshop iPad portrait: PSD canvas has usable dimensions');
+    assert.equal(port.overflow, false, 'workshop iPad portrait: no horizontal overflow');
+    await ctx.close();
+  }
+
   // 3. Responsive checks across phone (375x812, 844x390), iPad (820x1180, 1180x820), desktop (1366x1024)
   for (const [w, h, touch] of [[375, 812, true], [844, 390, true], [820, 1180, true], [1180, 820, true], [1366, 1024, false]]) {
     const { ctx, page } = await openPage('/eeg/', w, h, touch);
@@ -238,15 +511,22 @@ try {
         .map((b) => `${b.id || b.textContent.trim()} (${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)})`);
       return {
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
-        separated: p.top >= m.bottom - 1,
+        separated: p.top >= m.bottom - 1 || p.left >= m.right - 1,
+        panelInView: p.top >= 0 && p.bottom <= innerHeight + 2,
         canvasOk: c.width >= 200 && c.height >= 120,
         small,
+        mBottom: m.bottom,
+        pTop: p.top,
+        pBottom: p.bottom,
       };
     });
     assert.equal(check.overflow, false, `${w}x${h}: no horizontal overflow`);
     assert.ok(check.separated, `${w}x${h}: PSD panel outside monitor bezel`);
     assert.ok(check.canvasOk, `${w}x${h}: PSD canvas renders at full usable size`);
     assert.deepEqual(check.small, [], `${w}x${h}: all PSD controls >= 44px touch targets`);
+    if (w === 820 && h === 1180) {
+      assert.ok(check.panelInView, `main iPad portrait: open PSD panel visible in viewport (${Math.round(check.pBottom)} <= ${h})`);
+    }
     await ctx.close();
   }
 
