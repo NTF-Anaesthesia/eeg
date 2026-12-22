@@ -41,6 +41,7 @@ head='''<!doctype html>
 <link rel="stylesheet" href="../demo.css?v=20261017-fit">
 <link rel="stylesheet" href="../workshop.css">
 <link rel="stylesheet" href="../psd-panel.css">
+<link rel="stylesheet" href="../pin-compare.css">
 <link rel="stylesheet" href="../ws-page.css">
 <script>window.WS_PAGE=1</script>
 </head>
@@ -54,11 +55,11 @@ stubs='''
 <footer class="ws-foot">Teaching simulation with synthetic EEG; the index is a model, not the monitor's algorithm. Not for clinical use or dosing.</footer>
 </div>
 '''
-scripts=['mt-screen.js','adv-screen.js','adv-draw.js','adv-live.js','adv-menu.js','adv-seed.js','sed-screen.js','sed-draw.js','sed-menu.js','pv-screen.js','app.js','teaching.js','timeline.js','demo.js?v=20261017-fit','pump.js','cases.js','workshop.js','quiz.js','psd-panel.js','share-qr.js','ws-page.js','share.js']
+scripts=['mt-screen.js','adv-screen.js','adv-draw.js','adv-live.js','adv-menu.js','adv-seed.js','sed-screen.js','sed-draw.js','sed-menu.js','pv-screen.js','app.js','teaching.js','timeline.js','demo.js?v=20261017-fit','pump.js','cases.js','workshop.js','quiz.js','psd-panel.js','pin-compare.js','share-qr.js','ws-page.js','share.js']
 tail='\n'.join(f'<script src="../{s}"></script>' for s in scripts)+'\n</body>\n</html>\n'
 open('workshop/index.html','w').write(head+h+stubs+tail)
 # the service worker's SHELL: every file the page links (stylesheets, scripts, fonts it preloads or its CSS uses, the logo)
-css=['page.css','adv.css','demo.css?v=20261017-fit','workshop.css','psd-panel.css','ws-page.css']
+css=['page.css','adv.css','demo.css?v=20261017-fit','workshop.css','psd-panel.css','pin-compare.css','ws-page.css']
 assert all(f'href="../{c}"' in head for c in css)
 fonts=['fonts/OpenSans-latin-var.woff2','fonts/Selawik-Light-latin.woff2','fonts/Selawik-Regular-latin.woff2','fonts/Selawik-Semibold-latin.woff2','fonts/jetbrains-mono.woff2']
 shell=[f'../{x}' for x in css+scripts+fonts+['assets/ana-ntf-logo.svg?v=clean']]

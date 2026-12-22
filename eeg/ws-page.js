@@ -47,7 +47,9 @@ if(typeof TL!=='undefined'&&TL.snaps.length&&(!TL.snaps[0].pump||!TL.snaps[0].pu
 function wsRow(){const st=workspace.querySelector('.screens');if(!st)return;
  if(workspace.classList.contains('presenting')||innerHeight<=540||matchMedia('(orientation:portrait),(max-width:639px)').matches){if(workspace.style.getPropertyValue('--ws-row')){workspace.style.removeProperty('--ws-row');scheduleFit();}return;}
  const psd=document.getElementById('psdPanel'),psdH=psd&&!psd.hidden?psd.offsetHeight+12:0;
- const v=Math.round(Math.max(psdH?260:300,Math.min(1100,innerHeight-(st.getBoundingClientRect().top+scrollY)-12-psdH)))+'px';
+ const pin=document.getElementById('pinTray'),pinH=pin&&!pin.hidden?pin.offsetHeight+12:0;
+ const extraH=psdH+pinH;
+ const v=Math.round(Math.max(extraH?260:300,Math.min(1100,innerHeight-(st.getBoundingClientRect().top+scrollY)-12-extraH)))+'px';
  if(workspace.style.getPropertyValue('--ws-row')!==v){workspace.style.setProperty('--ws-row',v);scheduleFit();}}
 addEventListener('resize',wsRow);addEventListener('load',wsRow);document.addEventListener('fullscreenchange',()=>setTimeout(wsRow,50));
 new MutationObserver(()=>setTimeout(wsRow,0)).observe(workspace,{attributes:true,attributeFilter:['class']});
