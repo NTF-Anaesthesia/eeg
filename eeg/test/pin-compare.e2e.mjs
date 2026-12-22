@@ -414,6 +414,101 @@ try {
     await ctx.close();
   }
 
+  // 4c. Workshop landscape-iPad widths (1112, 1133, 1180, 1194, 1210): default toolbar stays strictly single-row and .screens rect matches no-pin baseline within <=2px
+  {
+    const ipadLandscape = [
+      [1112, 834],
+      [1133, 744],
+      [1180, 820],
+      [1194, 834],
+      [1210, 834],
+    ];
+
+    const measureToolbarAndScreens = async (page) =>
+      page.evaluate(() => {
+        const tb = document.querySelector('#monitor .demo-toolbar');
+        const items = [...tb.children].filter(
+          (el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none'
+        );
+        const rowCenters = [];
+        for (const el of items) {
+          const r = el.getBoundingClientRect();
+          const cy = (r.top + r.bottom) / 2;
+          if (!rowCenters.some((c) => Math.abs(c - cy) < 16)) rowCenters.push(cy);
+        }
+        const smallBtns = [...tb.querySelectorAll('button')]
+          .filter((b) => b.getClientRects().length > 0 && getComputedStyle(b).display !== 'none')
+          .filter((b) => {
+            const r = b.getBoundingClientRect();
+            return r.width < 43.5 || r.height < 43.5;
+          })
+          .map((b) => b.id || b.className);
+        const tbr = tb.getBoundingClientRect();
+        const scr = document.querySelector('#monitor .screens').getBoundingClientRect();
+        return {
+          rows: rowCenters.length,
+          tbHeight: tbr.height,
+          tbWidth: tbr.width,
+          scr: { top: scr.top, left: scr.left, width: scr.width, height: scr.height },
+          overflow: document.documentElement.scrollWidth > innerWidth + 1,
+          scrollW: document.documentElement.scrollWidth,
+          innerW: innerWidth,
+          smallBtns,
+        };
+      });
+
+    for (const [width, height] of ipadLandscape) {
+      // Capture no-pin baseline on the same viewport (pin-compare.{css,js} stubbed empty)
+      const baseCtx = await browser.newContext({ viewport: { width, height }, hasTouch: false });
+      const basePage = await baseCtx.newPage();
+      await basePage.route('**/pin-compare.*', (route) =>
+        route.fulfill({ status: 200, contentType: route.request().url().endsWith('.css') ? 'text/css' : 'text/javascript', body: '' })
+      );
+      await basePage.goto(BASE + '/eeg/workshop/');
+      await basePage.waitForFunction(() => typeof TL !== 'undefined' && TL.t0 !== null && COLS.length > 10 && typeof ADV !== 'undefined' && ADV.built);
+      await raf(basePage);
+      const baseGeom = await measureToolbarAndScreens(basePage);
+      await baseCtx.close();
+
+      // Measure actual page with Pin epoch enabled in default no-pins state
+      const { ctx, page } = await openPage('/eeg/workshop/', width, height, false);
+      const actualGeom = await measureToolbarAndScreens(page);
+      const tag = `/eeg/workshop/ ${width}x${height}`;
+
+      assert.equal(actualGeom.rows, 1, `${tag}: default toolbar stays strictly single-row (got ${actualGeom.rows} rows, tbH=${Math.round(actualGeom.tbHeight)})`);
+      assert.ok(actualGeom.tbHeight <= 54, `${tag}: single-row toolbar height <= 54px (got ${Math.round(actualGeom.tbHeight)}px)`);
+      assert.equal(actualGeom.overflow, false, `${tag}: zero horizontal overflow (${actualGeom.scrollW} <= ${actualGeom.innerW})`);
+      assert.deepEqual(actualGeom.smallBtns, [], `${tag}: all toolbar buttons >= 44px`);
+      assert.ok(
+        Math.abs(actualGeom.scr.top - baseGeom.scr.top) <= 2,
+        `${tag}: .screens top matches baseline (${Math.round(actualGeom.scr.top)} vs ${Math.round(baseGeom.scr.top)})`
+      );
+      assert.ok(
+        Math.abs(actualGeom.scr.left - baseGeom.scr.left) <= 2,
+        `${tag}: .screens left matches baseline (${Math.round(actualGeom.scr.left)} vs ${Math.round(baseGeom.scr.left)})`
+      );
+      assert.ok(
+        Math.abs(actualGeom.scr.width - baseGeom.scr.width) <= 2,
+        `${tag}: .screens width matches baseline (${Math.round(actualGeom.scr.width)} vs ${Math.round(baseGeom.scr.width)})`
+      );
+      assert.ok(
+        Math.abs(actualGeom.scr.height - baseGeom.scr.height) <= 2,
+        `${tag}: .screens height matches baseline (${Math.round(actualGeom.scr.height)} vs ${Math.round(baseGeom.scr.height)})`
+      );
+
+      // Collapsed-with-pins state (Compare badge visible) also keeps zero overflow and >= 44px buttons
+      await page.click('#pinEpochBtn');
+      await raf(page);
+      await page.click('#pinCollapseBtn');
+      await raf(page);
+      const collapsedGeom = await measureToolbarAndScreens(page);
+      assert.equal(collapsedGeom.overflow, false, `${tag} collapsed-with-pins: zero horizontal overflow (${collapsedGeom.scrollW} <= ${collapsedGeom.innerW})`);
+      assert.deepEqual(collapsedGeom.smallBtns, [], `${tag} collapsed-with-pins: all toolbar buttons >= 44px`);
+
+      await ctx.close();
+    }
+  }
+
   // 5. BIS Advance Case Review: pinning omits raw EEG with clear label rather than mixing live EEG with historical DSA/metrics
   {
     const { ctx, page } = await openPage('/eeg/', 1366, 1024);
@@ -584,7 +679,7 @@ try {
 
   assert.deepEqual(externalRequests, [], `zero external network requests: ${externalRequests.join(', ')}`);
   assert.deepEqual(errors, [], `zero page errors: ${errors.join('; ')}`);
-  console.log('PASS pin-compare E2E: default collapsed, static snapshots, cap=4, remove/clear/collapse, blind BIS/PSi masking, quiz lock, Case Review EEG omission, SedLine PSi/EMG%, responsive 320-1366px (incl. 744-900 collapsed), zero external requests');
+  console.log('PASS pin-compare E2E: default collapsed, static snapshots, cap=4, remove/clear/collapse, blind BIS/PSi masking, quiz lock, Case Review EEG omission, SedLine PSi/EMG%, workshop landscape-iPad single-row & baseline .screens match (1112-1210px), responsive 320-1366px (incl. 744-900 collapsed), zero external requests');
 } finally {
   await browser.close();
 }

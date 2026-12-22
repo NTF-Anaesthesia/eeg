@@ -2,16 +2,36 @@
    Docked strictly outside the monitor bezel on both / and /workshop/.
    Hidden and empty by default so monitor faces and teaching-slide framing stay untouched. */
 
-/* Keep the monitor toolbar safely wrappable and bounded so Pin/Compare never cause horizontal overflow (320-1366px). */
+/* Keep the monitor toolbar safely bounded on tablets/phones and strictly single-row on desktop/landscape-iPad (>=1101px)
+   so adding the Pin epoch control never pushes .screens down or causes horizontal overflow (320-1920px). */
 #monitor .demo-toolbar{
   max-width:100%;
   min-width:0;
-  flex-shrink:1;
 }
-@media (min-width:651px){
+@media (min-width:651px) and (max-width:1100px){
   #monitor:not(.mobile-app) .demo-toolbar{
+    flex-shrink:1;
     flex-wrap:wrap;
     justify-content:flex-end;
+  }
+}
+@media (min-width:651px) and (max-width:1279px){
+  .ws-page #monitor .demo-toolbar{
+    gap:3px;
+  }
+  .ws-page #monitor #settingsButton{
+    margin-left:0;
+  }
+  .ws-page #monitor #advanceChannels{
+    gap:6px;
+    padding-inline:4px 8px;
+  }
+  .ws-page #monitor #channelChoice button{
+    padding:8px 8px;
+  }
+  .ws-page #monitor #psdToggle{
+    padding:8px 8px;
+    gap:4px;
   }
 }
 
