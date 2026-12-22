@@ -126,8 +126,13 @@
     });
   }
 
+  function quizCaseActive() {
+    return typeof qz !== 'undefined' && !!qz.case && (qz.on || qz.open);
+  }
+
   function syncFromLive() {
-    state.caseId = (typeof story !== 'undefined' && story && story.case) || (typeof qz !== 'undefined' && qz.case) || '';
+    const quizActive = quizCaseActive();
+    state.caseId = quizActive ? '' : ((typeof story !== 'undefined' && story && story.case) || '');
     state.quiz = typeof qz !== 'undefined' && !!qz.on;
     state.blind = state.quiz ? true : (typeof blind !== 'undefined' && !!blind.on);
     state.bi = typeof ADV !== 'undefined' && ADV.ch === 4;
@@ -137,6 +142,7 @@
   }
 
   function openShare() {
+    syncShareLock();
     if (shareBtn.disabled) return;
     if (typeof speedControl !== 'undefined') speedControl.open = false;
     syncFromLive();
@@ -162,6 +168,8 @@
     }
   });
   dialog.addEventListener('keydown', e => {
+    // Scope Escape to the open modal so dismissing Share preserves presentation mode when native fullscreen is unavailable.
+    if (e.key === 'Escape') { e.stopPropagation(); return; }
     if (e.key !== 'Tab') return;
     const focusable = [...dialog.querySelectorAll('button, select, input')].filter(el => el.getClientRects().length && !el.disabled);
     if (!focusable.length) return;
@@ -210,13 +218,29 @@
   }
   elCopy.addEventListener('click', copyUrl);
 
-  // Respect quiz checkpoint locks: disable Share while a checkpoint card is waiting for an answer.
+  // Keep the facilitator builder available before quiz start, and lock Share during an active quiz case
+  // (both running and at checkpoints) so it cannot expose the hidden case label or deep link.
   function syncShareLock() {
-    const locked = typeof qz !== 'undefined' && qz.open && !!qz.case;
-    if (locked && dialog.open) closeShare();
+    const atCheckpoint = typeof qz !== 'undefined' && qz.open && !!qz.case;
+    const locked = quizCaseActive();
+    if (locked) {
+      if (dialog.open) closeShare();
+      if (state.caseId) {
+        state.caseId = '';
+        elCase.value = '';
+        elUrl.value = '';
+        elQrBox.innerHTML = '';
+      }
+    }
     if (shareBtn.disabled !== locked) shareBtn.disabled = locked;
-    shareBtn.title = locked ? 'Continue the case from the quiz card' : 'Share a deep link and offline QR code for this setup';
+    shareBtn.title = atCheckpoint
+      ? 'Continue the case from the quiz card'
+      : locked
+        ? 'Share is unavailable while a quiz case is running'
+        : 'Share a deep link and offline QR code for this setup';
   }
+  if (typeof caseSel !== 'undefined' && caseSel) caseSel.addEventListener('change', syncShareLock);
+  if (typeof quizBtn !== 'undefined' && quizBtn) quizBtn.addEventListener('click', syncShareLock);
   setInterval(syncShareLock, 250);
   syncShareLock();
 })();

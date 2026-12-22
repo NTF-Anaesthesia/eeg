@@ -123,11 +123,28 @@ try {
       assert.ok(await r.page.locator('#aBisR').isVisible(), 'bilateral right BIS visible');
       assert.ok(await r.page.locator('#pumpCtl').isHidden(), 'quiz hides drug details');
 
-      // Share button is locked while a quiz checkpoint modal is open
+      // Before the first checkpoint, Share is locked so it cannot expose the active quiz case
+      const neutralLabel = await r.page.evaluate(() => caseSel.selectedOptions[0]?.textContent || '');
+      assert.match(neutralLabel, /^Case [A-D]$/, `quiz picker stays neutral (${neutralLabel})`);
+      assert.ok(await r.page.locator('#shareBtn').isDisabled(), 'Share locked during running quiz before first checkpoint');
+      assert.equal(await r.page.evaluate(() => document.getElementById('shareDialog').open), false, 'Share dialog cannot open during running quiz');
+
+      // Share remains locked at a quiz checkpoint and after continuing to the next segment
       await r.page.evaluate(() => { tlRun(Math.max(0, story.t0 + 350 - simT)); dirty = true; });
       await r.page.waitForSelector('#quizCard:not([hidden]) #quizCheck');
       await r.page.waitForFunction(() => document.getElementById('shareBtn').disabled);
       assert.ok(await r.page.locator('#shareBtn').isDisabled(), 'Share locked at quiz checkpoint');
+      await r.page.click('#quizCheck');
+      await r.page.waitForSelector('#quizNext');
+      assert.ok(await r.page.locator('#shareBtn').isDisabled(), 'Share stays locked on checkpoint reveal');
+      await r.page.click('#quizNext');
+      await r.page.waitForFunction(() => document.getElementById('quizCard').hidden);
+      assert.ok(await r.page.locator('#shareBtn').isDisabled(), 'Share stays locked after continuing a running quiz');
+
+      // Stopping the quiz case unlocks Share again
+      await r.page.selectOption('#caseChoice', '');
+      await r.page.waitForFunction(() => !document.getElementById('shareBtn').disabled);
+      assert.ok(await r.page.locator('#shareBtn').isEnabled(), 'Share unlocks once the quiz case stops');
       await r.ctx.close();
     }
 
@@ -170,7 +187,63 @@ try {
         blindOn: true,
         ch: 4,
       }, 'round-trip restores quiz-ready bilateral blinded mode without a case');
+
+      // Facilitator builder stays available before quiz start, then locks as soon as a quiz case starts
+      assert.ok(await r.page.locator('#shareBtn').isEnabled(), 'Share builder available before quiz case starts');
+      await r.page.click('#shareBtn');
+      await r.page.waitForSelector('#shareDialog[open]');
+      assert.equal(await r.page.inputValue('#shareCase'), '', 'no case pre-selected before quiz start');
+      assert.equal(await r.page.getAttribute('#shareQuiz', 'aria-checked'), 'true', 'quiz switch reflects quiz-ready state');
+      assert.equal(await r.page.inputValue('#shareUrl'), `${BASE_WS}?blind=1&bi=1&quiz=1`);
+      await r.page.keyboard.press('Escape');
+      await r.page.waitForFunction(() => !document.getElementById('shareDialog').open);
+
+      await r.page.selectOption('#caseChoice', 'propket');
+      await r.page.waitForFunction(() => qz.case === 'propket' && document.getElementById('shareBtn').disabled);
+      assert.ok(await r.page.locator('#shareBtn').isDisabled(), 'Share locks immediately when a quiz case starts');
       await r.ctx.close();
+    }
+
+    // 4b. Presentation mode (native fullscreen unavailable): Escape closes Share without exiting projector layout
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+      const page = await ctx.newPage();
+      page.on('pageerror', e => errors.push(`presenting-escape: ${e.message}`));
+      await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.reject(new Error('fullscreen unavailable'));
+      });
+      await page.goto(BASE_WS);
+      await page.waitForFunction(() => typeof TL !== 'undefined' && TL.t0 !== null && COLS.length > 10 && ADV.built && !!document.getElementById('shareBtn'));
+      await frame(page);
+
+      await page.click('#fullScreen');
+      await page.waitForFunction(() => document.getElementById('monitor').classList.contains('presenting'));
+      assert.equal(await page.evaluate(() => document.fullscreenElement), null, 'fallback presentation mode active without native fullscreen');
+
+      await page.click('#shareBtn');
+      await page.waitForSelector('#shareDialog[open]');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.getElementById('shareDialog').open);
+      await frame(page);
+
+      const afterFirstEsc = await page.evaluate(() => ({
+        dialogOpen: document.getElementById('shareDialog').open,
+        presentingMon: document.getElementById('monitor').classList.contains('presenting'),
+        presentingBody: document.body.classList.contains('presenting'),
+        expanded: document.getElementById('shareBtn').getAttribute('aria-expanded'),
+      }));
+      assert.deepEqual(afterFirstEsc, {
+        dialogOpen: false,
+        presentingMon: true,
+        presentingBody: true,
+        expanded: 'false',
+      }, 'Escape closes Share while preserving fallback presentation mode');
+
+      // A subsequent Escape (now that no dialog is open) still exits fallback presentation mode
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.getElementById('monitor').classList.contains('presenting'));
+      assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), false, 'second Escape exits fallback presentation mode');
+      await ctx.close();
     }
   }
 

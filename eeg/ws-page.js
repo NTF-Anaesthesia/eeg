@@ -50,8 +50,8 @@ function wsRow(){const st=workspace.querySelector('.screens');if(!st)return;
 addEventListener('resize',wsRow);addEventListener('load',wsRow);document.addEventListener('fullscreenchange',()=>setTimeout(wsRow,50));
 new MutationObserver(()=>setTimeout(wsRow,0)).observe(workspace,{attributes:true,attributeFilter:['class']});
 if(window.ResizeObserver)new ResizeObserver(wsRow).observe($('wsStrip')||workspace);wsRow();
-// The page opens with an empty trend and DSA too (a case resets it at its own start)
-if(!story?.case){ADV.booted=true;wsTrendStart();}
+// The page opens with an empty trend and DSA too (a case resets it at its own start); also reset the timeline baseline so TL.snaps[0] captures the active TCI pump even if a frame ran before pump.js/ws-page.js loaded.
+if(!story?.case){ADV.booted=true;wsTrendStart();TL.snaps=[];TL.events=[];TL.key='';TL.t0=simT;TL.max=simT;tlSnap();tlAfter();}
 // Auto-pause after Emerge (owner, 25 Nov 2026): once the index is back to about 95 the sim pauses with a caption. A new target,
 // sevoflurane, a case or Induce cancels it. The masked index still counts (the pause gives nothing away the caption does not).
 const WS_AWAKE=90; // the sim's awake index sits at 90-93 (the owner asked for about 95, which it never reaches)

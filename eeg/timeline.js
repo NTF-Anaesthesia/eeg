@@ -32,7 +32,8 @@ function tlTick(){if(TL.busy)return;if(TL.t0==null){TL.t0=simT;tlSnap();}
  if(simT>TL.max)TL.max=simT;const now=performance.now();if(!(now-TL._d<250)){TL._d=now;tlDraw();}}
 // run the simulation on by `secs` seconds of simulated time, in 1 s steps (no screen updates in between)
 function tlRun(secs){for(let s=0;s<secs;s++){const need=Math.floor((simT+1)*FS)-Math.floor(simT*FS);simT+=1;nmStep(1);if(typeof pumpStep==='function')pumpStep(1);step(need);stepR(need);runStory();
-  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}}
+  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}
+ if(typeof pumpRead==='function')pumpRead();}
 function tlAfter(){dirty=true;
  // marks made in the dropped part of the case go too
  try{if(typeof MT!=='undefined'){MT.hc=null;MT.gaps=MT.gaps.filter(g=>g.t<=simT);}}catch(e){}
@@ -50,7 +51,7 @@ T=Math.round(T);const lo=TL.snaps.length?TL.snaps[0].t:simT;T=Math.max(lo,T);if(
   stopStory();tlSetUi(s.ui);
   tlSetChan(s.L,mods);swapCh();try{tlSetChan(s.R,modsR);}finally{swapCh();}
   simT=s.t; // pumpLoad trims concentration history at the restored time
-  if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else pumpOff();}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
+  if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
   TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);$('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)
  let left=Math.round(T-simT);const total=Math.max(1,left);
  const slice=()=>{const n=Math.min(left,60);tlRun(n);left-=n;tlDraw();const tn=$('tNow');tn._t=null;tn.textContent=`${Math.round(100*(1-left/total))}%`;if(left>0)setTimeout(slice,0);else finish();};

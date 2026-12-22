@@ -139,7 +139,7 @@ reading the DSA and SEF95 with the number hidden. Files: `workshop.js`, `pump.js
 ## Facilitator Share & offline QR builder (`share-qr.js`, `share.js`)
 
 - A **Share** button beside Quiz in the case strip (on `/workshop/` and `/`, outside all monitor bezels) opens a modal deep-link builder for `?case=<id>`, `?blind=1` (or `?blind=0` when unblinded on `/workshop/`), `?bi=1`, and `?quiz=1`, with one-tap **Copy link** and an inline SVG QR code generated locally (ISO/IEC 18004, Error Correction M, zero external dependencies or network requests).
-- Opening a generated deep link restores the exact case, blinded state, bilateral sensor toggle (`?bi=1` on both `/workshop/` and `/`), and quiz start mode on load. Share is disabled while a quiz checkpoint modal is waiting for an answer.
+- Opening a generated deep link restores the exact case, blinded state, bilateral sensor toggle (`?bi=1` on both `/workshop/` and `/`), and quiz start mode on load. Share stays available before quiz start and is disabled during a running quiz case (including checkpoints) so it cannot expose the active case.
 - Precached by `workshop/sw.js` (`tools/gen-workshop.py`) so QR generation keeps working offline.
 - Tests: `test/share.test.mjs` (URL round-trips and independent SVG QR decoding / Reed-Solomon verification) and `test/workshop-share.e2e.mjs` (Playwright E2E round-trips, SVG QR rendering, Copy link, zero external requests, responsive touch targets).
 
