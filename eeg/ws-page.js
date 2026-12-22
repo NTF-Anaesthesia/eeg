@@ -22,13 +22,13 @@ const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAt
 // quiz case, so it cannot change the EEG under a checkpoint question. Burst suppression needs no key: a deeper target gives it.
 {const b=document.createElement('button');b.className='btn';b.id='wsAlpha';b.type='button';b.textContent='Alpha dropout';b.setAttribute('aria-pressed','false');
  $('wakeBtn').after(b);
- b.addEventListener('click',()=>{if(b.disabled||wsEventsLocked()||TL.busy)return;stimAll('alpha');if(paused)$('pause').click();wsAlphaUI();if(typeof wsEventsSync==='function')wsEventsSync();});
+ b.addEventListener('click',()=>{if(b.disabled||wsEventsLocked()||TL.busy||eng.stT>0)return;stimAll('alpha','wsAlpha');if(paused)$('pause').click();wsAlphaUI();if(typeof wsEventsSync==='function')wsEventsSync();});
  // also off in an awake patient (index above 80: no anaesthetic yet, or after emergence), where an alpha dropout means nothing
- function wsAlphaUI(){const quiz=wsEventsLocked()||(typeof qz!=='undefined'&&qz.on&&qz.open),on=eng.stT>0&&eng.stK==='alpha',other=eng.stT>0&&!on,awake=!eng.stT&&(bisS==null||bisS>80);
+ function wsAlphaUI(){const quiz=wsEventsLocked()||(typeof qz!=='undefined'&&qz.on&&qz.open),on=!quiz&&eng.stT>0&&eng.stK==='alpha',other=!quiz&&eng.stT>0&&!on,awake=!quiz&&!eng.stT&&(bisS==null||bisS>80);
   b.disabled=!!quiz||on||other||awake||!!TL.busy;
   b.setAttribute('aria-pressed',String(on));b.textContent=on?'Alpha dropout…':'Alpha dropout';
   b.title=quiz?'Not during the quiz':on?'Running (about 100 s)':other?'Another stimulus is running':awake?'The patient is awake: give an anaesthetic first':'Alpha band dips while the drug target stays the same';}
- setInterval(wsAlphaUI,300);wsAlphaUI();}
+ window.wsAlphaUI=wsAlphaUI;setInterval(wsAlphaUI,300);wsAlphaUI();}
 // Optional collapsed-by-default 'Events & artefacts' drawer for facilitator-triggered clinical events and artefacts during free
 // exploration; automatically locked/disabled during scripted quizzes (quiz.js qzLocks) so checkpoints cannot be corrupted.
 {const WS_EV_CAP={
@@ -49,50 +49,73 @@ const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAt
  panel.querySelector('.story').after(drawer);
  const evStim=$('wsEvStim'),evBolus=$('wsEvBolus'),evEmg=$('wsEvEmg'),evDia=$('wsEvDia'),evStatus=$('wsEventsStatus'),evNote=$('wsEventsNote');
  const evBtns=[evStim,evBolus,evEmg,evDia];
+ const isDrawerStim=()=>eng.stT>0&&eng.stK==='beta'&&eng.stSrc==='wsDrawer';
  const setCap=t=>{if(typeof capHidden==='function'&&capHidden())return;$('storyCap').textContent=t;};
  const clrCap=t=>{if($('storyCap').textContent===t)$('storyCap').textContent='';};
  function wsEventsSync(){
   const locked=wsEventsLocked(),busy=!!TL.busy;
-  const stimOn=eng.stT>0&&eng.stK==='beta',bolusOn=!!(PUMP.on&&PUMP.next&&PUMP.next.ev==='bsBolus'),emgOn=!!mods.emg,diaOn=!!mods.diathermy;
+  // Keep locked quiz display completely independent of scripted event state so no checkpoint answers leak.
+  const stimOn=!locked&&isDrawerStim();
+  const otherStim=!locked&&eng.stT>0&&!stimOn;
+  const bolusOn=!locked&&!!(PUMP.on&&PUMP.next&&PUMP.next.ev==='bsBolus');
+  const emgOn=!locked&&!!mods.emg,diaOn=!locked&&!!mods.diathermy;
   const activeCount=(stimOn?1:0)+(bolusOn?1:0)+(emgOn?1:0)+(diaOn?1:0);
-  evStim.setAttribute('aria-pressed',String(stimOn));evStim.querySelector('small').textContent=stimOn?'Active · tap to stop':'Noxious stimulus';
-  evBolus.setAttribute('aria-pressed',String(bolusOn));evBolus.querySelector('small').textContent=bolusOn?'Running · tap to stop':'Propofol bolus';
-  evEmg.setAttribute('aria-pressed',String(emgOn));evEmg.querySelector('small').textContent=emgOn?'Active · tap to off':'Muscle activity';
-  evDia.setAttribute('aria-pressed',String(diaOn));evDia.querySelector('small').textContent=diaOn?'Active · tap to off':'Electrical noise';
+  const otherSub=eng.stSrc==='wsAlpha'?'Alpha dropout active':eng.stSrc==='script'?'Case stimulus active':'Stimulus active';
+  const otherTitle=eng.stSrc==='wsAlpha'?'Wait for Alpha dropout to finish':eng.stSrc==='script'?'A scripted case stimulus is running':'Another stimulus is running';
+  evStim.setAttribute('aria-pressed',String(stimOn));
+  evStim.querySelector('small').textContent=stimOn?'Active · tap to stop':otherStim?otherSub:'Noxious stimulus';
+  evBolus.setAttribute('aria-pressed',String(bolusOn));
+  evBolus.querySelector('small').textContent=bolusOn?'Running · tap to stop':'Propofol bolus';
+  evEmg.setAttribute('aria-pressed',String(emgOn));
+  evEmg.querySelector('small').textContent=emgOn?'Active · tap to off':'Muscle activity';
+  evDia.setAttribute('aria-pressed',String(diaOn));
+  evDia.querySelector('small').textContent=diaOn?'Active · tap to off':'Electrical noise';
   drawer.classList.toggle('locked',locked);drawer.dataset.locked=locked?'on':'off';
-  if(locked){for(const b of evBtns)b.disabled=true;}else{for(const b of evBtns)b.disabled=busy;}
+  if(locked){for(const b of evBtns){b.disabled=true;b.title='The quiz case is scripted';}}
+  else{
+   evStim.disabled=busy||otherStim;
+   evStim.title=otherStim?otherTitle:(evStim.dataset.t0||'');
+   for(const b of [evBolus,evEmg,evDia]){b.disabled=busy;if('t0' in b.dataset)b.title=b.dataset.t0;}
+  }
   evStatus.textContent=locked?'Locked in quiz':activeCount?`${activeCount} active`:'';
   evStatus.className='ws-events-status'+(locked?' is-locked':activeCount?' is-active':'');
   evNote.textContent=locked?'Locked during scripted quizzes so checkpoints stay consistent.':'Trigger teaching events or artefacts during free exploration.';
  }
  window.wsEventsSync=wsEventsSync;
  evStim.addEventListener('click',()=>{if(evStim.disabled||wsEventsLocked()||TL.busy)return;
-  if(eng.stT>0&&eng.stK==='beta'){eng.stT=R.eng.stT=0;clrCap(WS_EV_CAP.stim);}
-  else{stimAll('beta');if(paused)$('pause').click();setCap(WS_EV_CAP.stim);}
-  applyTarget();dirty=true;wsEventsSync();});
+  if(isDrawerStim()){eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';clrCap(WS_EV_CAP.stim);}
+  else if(eng.stT>0)return;
+  else{stimAll('beta','wsDrawer');if(paused)$('pause').click();setCap(WS_EV_CAP.stim);}
+  applyTarget();dirty=true;if(typeof wsAlphaUI==='function')wsAlphaUI();wsEventsSync();});
  evBolus.addEventListener('click',()=>{if(evBolus.disabled||wsEventsLocked()||TL.busy)return;
   wsWake=false;
   if(PUMP.on&&PUMP.next&&PUMP.next.ev==='bsBolus'){
-   let back=PUMP.next.target,pending=PUMP.next.next||null;
-   while(pending&&simT>=pending.at){back=pending.target;pending=pending.next||null;}
-   pumpSet({target:back});
+   let back=PUMP.next.target,backMode=PUMP.next.mode,pending=PUMP.next.next||null;
+   while(pending&&simT>=pending.at){back=pending.target;if(pending.mode)backMode=pending.mode;pending=pending.next||null;}
+   pumpSet(backMode?{target:back,mode:backMode}:{target:back});
+   const backLabel=backMode?`${backMode} ${pf(back)} µg/ml`:`${pf(back)} µg/ml`;
    if(pending){
-    const stopCap=`Burst-suppression bolus stopped: propofol target returned to ${pf(back)} µg/ml (scheduled step to ${pf(pending.target)} µg/ml preserved).`;
+    const stopCap=`Burst-suppression bolus stopped: propofol target returned to ${backLabel} (scheduled step to ${pf(pending.target)} µg/ml preserved).`;
     pending.was=stopCap;PUMP.next=pending;setCap(stopCap);
-   }else setCap(`Burst-suppression bolus stopped: propofol target returned to ${pf(back)} µg/ml.`);
+   }else setCap(`Burst-suppression bolus stopped: propofol target returned to ${backLabel}.`);
   }else{
    if(story?.case&&typeof caseUrl==='function')caseUrl(null);stopStory();
    if(PUMP.on){
     const prevNext=PUMP.next?(typeof nextSave==='function'?nextSave(PUMP.next):Object.assign({},PUMP.next)):null;
-    const back=PUMP.target,peak=PUMP.mode==='Cp'?8:(back>=6.5?8:7),at=simT+120;
+    const back=PUMP.target,backMode=PUMP.mode,switched=backMode!=='Ce',peak=back>=6.5?8:7;
+    // Use temporary Ce targeting when invoked in Cp mode so plasma overshoot drives Ce into burst suppression,
+    // and extend to 4 min from low Ce in slower-equilibrating models (Marsh/Eleveld); restore mode and target afterwards.
+    const dur=PUMP.model==='schnider'||pumpCe()>=2.5?120:240,durLabel=dur===240?'4 min':'2 min',at=simT+dur;
     let endTarget=back,remNext=prevNext;
     while(remNext&&remNext.at<=at){endTarget=remNext.target;remNext=remNext.next||null;}
-    const action=peak>back?`raised to ${pf(peak)} µg/ml`:`held at ${pf(peak)} µg/ml`;
+    const action=switched?`temporary Ce target ${pf(peak)} µg/ml`:(peak>back?`propofol target raised to ${pf(peak)} µg/ml`:`propofol target held at ${pf(peak)} µg/ml`);
+    const backLabel=switched?`${backMode} ${pf(endTarget)} µg/ml`:`${pf(endTarget)} µg/ml`;
     const preserved=remNext?` (scheduled step to ${pf(remNext.target)} µg/ml preserved)`:'';
-    const was=`Burst-suppression bolus: propofol target ${action} for 2 min, then back to ${pf(endTarget)} µg/ml${preserved}. Watch SR rise and bursts alternate with flat EEG.`;
-    const after=`Bolus complete: propofol target returned to ${pf(endTarget)} µg/ml${preserved}. Watch burst suppression clear as Ce falls.`;
+    const was=`Burst-suppression bolus: ${action} for ${durLabel}, then back to ${backLabel}${preserved}. Watch SR rise and bursts alternate with flat EEG.`;
+    const after=`Bolus complete: propofol target returned to ${backLabel}${preserved}. Watch burst suppression clear as Ce falls.`;
     if(prevNext)prevNext.was=after;
-    pumpSet({target:peak});PUMP.next={at,target:back,ev:'bsBolus',was,cap:after,next:prevNext};setCap(was);
+    pumpSet(switched?{target:peak,mode:'Ce'}:{target:peak});
+    PUMP.next={at,target:back,mode:switched?backMode:null,ev:'bsBolus',was,cap:after,next:prevNext};setCap(was);
    }else{depth=0.95;$('depth').value=95;applyTarget();setCap(WS_EV_CAP.bolus);}
    if(paused)$('pause').click();
   }
