@@ -52,6 +52,34 @@ try{
  const cb=await page.locator('#quizCheck').boundingBox();assert.ok(cb.height>=44);
  assert.ok(await page.locator('#wsBanner').count()===0,'no banners without ?workshop=1');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow');
+ // Main-page checkpoints must stay clear of the monitor, including in presentation mode.
+ for(const [width,height] of [[820,1180],[844,390],[1180,820],[375,812]]){
+  await page.setViewportSize({width,height});
+  for(const presenting of [false,true]){
+   const label=`${width}×${height}${presenting?' presenting':''}`;
+   await page.goto(BASE+'?case=tci&quiz=1');await ready();
+   if(presenting){
+    await page.click('#fullScreen');
+    await page.waitForFunction(()=>workspace.classList.contains('presenting'));
+   }
+   await page.evaluate(()=>qzAsk(0));await card();
+   const {overlap,headingVisible}=await page.evaluate(()=>{
+    const monitor=$('advS').getBoundingClientRect(),quiz=$('quizCard').getBoundingClientRect();
+    const width=Math.max(0,Math.min(monitor.right,quiz.right)-Math.max(monitor.left,quiz.left));
+    const height=Math.max(0,Math.min(monitor.bottom,quiz.bottom)-Math.max(monitor.top,quiz.top));
+    const heading=$('quizTitle').getBoundingClientRect();
+    return {overlap:width*height,headingVisible:heading.top>=0&&heading.bottom<=innerHeight};
+   });
+   assert.equal(overlap,0,`${label}: quiz card does not cover the BIS Advance`);
+   assert.ok(headingVisible,`${label}: opening the quiz scrolls its heading into view`);
+   await page.click('#quizCheck');await page.click('#quizNext');
+   assert.ok(await page.locator('#quizCard').isHidden(),`${label}: Continue closes the quiz`);
+   if(presenting){
+    await page.click('#fullScreen');
+    await page.waitForFunction(()=>!workspace.classList.contains('presenting')&&!document.fullscreenElement);
+   }
+  }
+ }
  assert.deepEqual(errors,[]);
  console.log('PASS workshop quiz: blinded case pauses at checkpoints, marks answers with notes and the hidden BIS, scores; NTFGH/NUHS text banners');
 }finally{await browser.close();}

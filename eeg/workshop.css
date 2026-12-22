@@ -49,12 +49,12 @@
 .ws-org abbr{text-decoration:none;cursor:help}
 .ws-title{font:400 13px/1.35 var(--f-body);color:var(--fg-2,#504e47)}
 .ws-title b{font-weight:600;color:var(--fg-2,#2d2b27);margin-right:6px}
-/* quiz: drug details hidden while it runs; the card floats beside the paused monitor */
+/* quiz: drug details hidden while it runs; the card is docked outside the monitor stage */
 .quiz-hidden{display:none;margin:0;padding:10px 12px;border:1px dashed var(--line);color:var(--muted-2,#6c675e);font:400 13px/1.4 var(--f-body)}
 #monitor[data-quiz=on] .quiz-hidden{display:block}
 #monitor[data-quiz=on] #pumpCtl,#monitor[data-quiz=on] #agentChoice{display:none}
 #monitor[data-quiz=reveal] .quiz-hidden{display:none} /* answer shown: the drug details come back until the case continues */
-.quiz-card{position:fixed;z-index:40;right:16px;bottom:16px;width:min(360px,calc(100vw - 32px));max-height:min(80vh,680px);overflow:auto;box-sizing:border-box;
+.quiz-card{width:min(100%,360px);box-sizing:border-box;
  padding:16px 18px;background:var(--paper,#fffdf8);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:6px;box-shadow:0 10px 30px rgba(30,25,20,.22);font:400 14px/1.45 var(--f-body);color:var(--fg-2,#2d2b27)}
 .quiz-card[hidden]{display:none}
 .quiz-card h2{margin:0 0 6px;font:600 17px/1.25 var(--f-body);color:var(--accent)}
@@ -74,8 +74,11 @@
 .quiz-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .quiz-actions button{min-height:44px;padding:8px 16px;border:0;border-radius:4px;background:var(--accent);color:var(--accent-ink);font:600 14px/1 var(--f-body);cursor:pointer}
 .quiz-actions button+button{background:var(--inset);color:var(--accent)}
-#monitor.presenting .quiz-card{right:12px;bottom:12px}
-@media (max-width:560px){.quiz-card{left:8px;right:8px;bottom:8px;width:auto;max-height:45vh;padding:12px 14px}} /* the monitor stays visible above it */
+#observationNotes>.quiz-card{margin-bottom:16px}
+#monitor.mobile-app .sim:has(>.quiz-card:not([hidden])){overflow:auto;overscroll-behavior:contain}
+#monitor.mobile-app .sim>.quiz-card{width:min(calc(100% - 24px),360px);margin:12px}
+@media (max-width:1100px), (pointer:coarse){.quiz-card:not(.ws-qcard) label{min-height:44px}}
+@media (max-width:560px){.quiz-card{padding:12px 14px}}
 /* during a quiz case the step captions are hidden (they named the phase: QA, 25 Nov 2026); the answer lists them (quiz.js) */
 #monitor:is([data-quiz=on],[data-quiz=reveal]) #storyCap{display:none}
 .quiz-events ul{margin:4px 0 0;padding-left:18px}
