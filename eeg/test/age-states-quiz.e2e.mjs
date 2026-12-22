@@ -71,7 +71,7 @@ try {
     return { slow: band(1, 8), hi: band(40, 58), bis: c.reduce((a, x) => a + x.bis, 0) / c.length, sr: c.reduce((a, x) => a + x.bsr, 0) / c.length };
   });
 
-  // N2O transition
+  // N2O transition (Pavone 2016: Phase 1 slow-delta surge with reduced beta/gamma -> Phase 2 slow-delta dissipation with increased beta/gamma)
   await page.click('#stateN2o');
   assert.equal(await page.getAttribute('#stateN2o', 'aria-pressed'), 'true');
   assert.match(await page.textContent('#clinicalStateBadge'), /N₂O transition/);
@@ -80,13 +80,20 @@ try {
   assert.match(n2oDesc, /transient/i, 'N2O observation distinguishes transient clinical pattern');
   assert.match(n2oDesc, /until switched off/i, 'N2O observation explains simulator held-until-off timing');
   const n2oRes = await page.evaluate(() => {
-    tlRun(60);
-    const c = HIST.slice(-20);
-    const band = (lo, hi) => c.reduce((a, x) => { let s = 0; for (let k = lo; k <= hi; k++) s += x.db[k]; return a + s / (hi - lo + 1); }, 0) / c.length;
-    return { slow: band(1, 8), hi: band(40, 58) };
+    const band = (cols, lo, hi) => cols.reduce((a, x) => { let s = 0; for (let k = lo; k <= hi; k++) s += x.db[k]; return a + s / (hi - lo + 1); }, 0) / cols.length;
+    tlRun(38);
+    const p1 = HIST.slice(-16);
+    tlRun(70);
+    const p2 = HIST.slice(-20);
+    return {
+      p1Slow: band(p1, 1, 8), p1Hi: band(p1, 40, 58),
+      p2Slow: band(p2, 1, 8), p2Hi: band(p2, 40, 58)
+    };
   });
-  assert.ok(n2oRes.slow > baseGA.slow + 2, `N2O transition increases slow-delta (${baseGA.slow.toFixed(1)} -> ${n2oRes.slow.toFixed(1)})`);
-  assert.ok(n2oRes.hi > baseGA.hi + 4, `N2O transition increases beta/gamma (${baseGA.hi.toFixed(1)} -> ${n2oRes.hi.toFixed(1)})`);
+  assert.ok(n2oRes.p1Slow > baseGA.slow + 2, `N2O phase 1 increases slow-delta (${baseGA.slow.toFixed(1)} -> ${n2oRes.p1Slow.toFixed(1)})`);
+  assert.ok(n2oRes.p1Hi < baseGA.hi - 1.5, `N2O phase 1 reduces beta/gamma during slow-delta surge (${baseGA.hi.toFixed(1)} -> ${n2oRes.p1Hi.toFixed(1)})`);
+  assert.ok(n2oRes.p2Slow < n2oRes.p1Slow - 2, `N2O phase 2 dissipates slow-delta (${n2oRes.p1Slow.toFixed(1)} -> ${n2oRes.p2Slow.toFixed(1)})`);
+  assert.ok(n2oRes.p2Hi > baseGA.hi + 4, `N2O phase 2 increases beta/gamma after slow-delta dissipates (${baseGA.hi.toFixed(1)} -> ${n2oRes.p2Hi.toFixed(1)})`);
   await page.click('#stateN2o');
 
   // Hypothermia
@@ -167,7 +174,7 @@ try {
   assert.equal(await page.evaluate(() => qa.winStart), 142, 'Next strip resets preview to final 8 s');
   assert.ok(await page.evaluate(() => qa.cols.raw && qa.cols.raw.length === 150 * FS), 'Next strip keeps full synchronized raw EEG');
 
-  // Verify Name that DSA N2O teaching strip shows baseline -> onset/peak -> recovery (not flat post-ramp)
+  // Verify Name that DSA N2O teaching strip shows baseline -> Phase 1 slow-delta surge (reduced beta/gamma) -> Phase 2 dissipated slow-delta with elevated beta/gamma
   const n2oStrip = await page.evaluate(() => {
     const entry = LIB.find(x => x.id === 'n2otrans');
     const cols = simStrip(entry.drug, entry.d, entry.m, 150, 'full', entry.events);
@@ -178,18 +185,45 @@ try {
     };
     return {
       txt: entry.txt,
-      baseSlow: band(0, 18, 1, 8), peakSlow: band(60, 82, 1, 8), recSlow: band(125, 148, 1, 8),
-      baseHi: band(0, 18, 40, 59), peakHi: band(60, 82, 40, 59), recHi: band(125, 148, 40, 59),
-      baseAlpha: band(0, 18, 16, 24), peakAlpha: band(60, 82, 16, 24), recAlpha: band(125, 148, 16, 24)
+      baseSlow: band(0, 18, 1, 8), surgeSlow: band(38, 60, 1, 8), postSlow: band(115, 148, 1, 8),
+      baseHi: band(0, 18, 40, 59), surgeHi: band(38, 60, 40, 59), postHi: band(115, 148, 40, 59),
+      baseAlpha: band(0, 18, 16, 24), surgeAlpha: band(38, 60, 16, 24), postAlpha: band(115, 148, 16, 24)
     };
   });
   assert.match(n2oStrip.txt, /transient/i, 'N2O teaching strip note distinguishes transient clinical pattern');
-  assert.ok(n2oStrip.peakSlow > n2oStrip.baseSlow + 2.5, `N2O strip shows slow-delta onset (${n2oStrip.baseSlow.toFixed(1)} -> ${n2oStrip.peakSlow.toFixed(1)} dB)`);
-  assert.ok(n2oStrip.peakHi > n2oStrip.baseHi + 5, `N2O strip shows beta/gamma onset (${n2oStrip.baseHi.toFixed(1)} -> ${n2oStrip.peakHi.toFixed(1)} dB)`);
-  assert.ok(n2oStrip.peakAlpha < n2oStrip.baseAlpha - 2, `N2O strip shows alpha attenuation (${n2oStrip.baseAlpha.toFixed(1)} -> ${n2oStrip.peakAlpha.toFixed(1)} dB)`);
-  assert.ok(n2oStrip.recSlow < n2oStrip.peakSlow - 2.5, `N2O strip shows slow-delta recovery (${n2oStrip.peakSlow.toFixed(1)} -> ${n2oStrip.recSlow.toFixed(1)} dB)`);
-  assert.ok(n2oStrip.recHi < n2oStrip.peakHi - 5, `N2O strip shows beta/gamma recovery (${n2oStrip.peakHi.toFixed(1)} -> ${n2oStrip.recHi.toFixed(1)} dB)`);
-  assert.ok(n2oStrip.recAlpha > n2oStrip.peakAlpha + 2, `N2O strip shows alpha recovery (${n2oStrip.peakAlpha.toFixed(1)} -> ${n2oStrip.recAlpha.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.surgeSlow > n2oStrip.baseSlow + 2.5, `N2O strip phase 1 shows slow-delta surge (${n2oStrip.baseSlow.toFixed(1)} -> ${n2oStrip.surgeSlow.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.surgeAlpha < n2oStrip.baseAlpha - 2, `N2O strip phase 1 shows alpha attenuation (${n2oStrip.baseAlpha.toFixed(1)} -> ${n2oStrip.surgeAlpha.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.surgeHi < n2oStrip.baseHi - 1.5, `N2O strip phase 1 reduces beta/gamma during slow-delta surge (${n2oStrip.baseHi.toFixed(1)} -> ${n2oStrip.surgeHi.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.postSlow < n2oStrip.surgeSlow - 2.5, `N2O strip phase 2 shows slow-delta dissipation (${n2oStrip.surgeSlow.toFixed(1)} -> ${n2oStrip.postSlow.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.postHi > n2oStrip.baseHi + 4, `N2O strip phase 2 shows elevated beta/gamma after slow-delta dissipates (${n2oStrip.baseHi.toFixed(1)} -> ${n2oStrip.postHi.toFixed(1)} dB)`);
+
+  // Verify Name that DSA Hypothermia teaching strip starts normothermic and progressively cools into slowing + emerging suppression
+  const hypoStrip = await page.evaluate(() => {
+    const entry = LIB.find(x => x.id === 'hypo');
+    const cols = simStrip(entry.drug, entry.d, entry.m, 150, 'full', entry.events);
+    const meanSef = (a, b) => { const v = cols.slice(a, b).map(c => c.sef).filter(x => x != null); return v.reduce((p, q) => p + q, 0) / v.length; };
+    const supCount = (a, b) => cols.slice(a, b).filter(c => c.sef == null).length;
+    const peak = (a, b, lo, hi) => {
+      const sl = cols.slice(a, b);
+      const P = Array.from({ length: 60 }, (_, k) => sl.reduce((acc, c) => acc + 10 ** (c.db[k] / 10), 0) / sl.length);
+      const Q = P.map((_, k) => k * 0.5 * (P[Math.max(0, k - 1)] + P[k] + P[Math.min(59, k + 1)]));
+      let best = null; for (let k = Math.round(lo / 0.5); k <= Math.round(hi / 0.5); k++) if (Q[k] > Q[k - 1] && Q[k] >= Q[k + 1] && (best == null || Q[k] > Q[best])) best = k;
+      return best != null ? best * 0.5 : NaN;
+    };
+    return {
+      hasEvents: Array.isArray(entry.events) && entry.events.length > 0,
+      startsNormothermic: !entry.m?.hypothermia,
+      earlySef: meanSef(0, 18), lateSef: meanSef(105, 148),
+      earlyPeak: peak(0, 18, 6, 13), latePeak: peak(105, 148, 6, 13),
+      earlySup: supCount(0, 18), lateSup: supCount(90, 148)
+    };
+  });
+  assert.equal(hypoStrip.startsNormothermic, true, 'Hypothermia strip starts at normothermic baseline');
+  assert.equal(hypoStrip.hasEvents, true, 'Hypothermia strip uses timed cooling event');
+  assert.equal(hypoStrip.earlySup, 0, 'Hypothermia strip has no suppression during normothermic baseline');
+  assert.ok(hypoStrip.lateSef < hypoStrip.earlySef - 1.0, `Hypothermia strip progressively lowers SEF95 (${hypoStrip.earlySef.toFixed(1)} -> ${hypoStrip.lateSef.toFixed(1)} Hz)`);
+  assert.ok(hypoStrip.latePeak < hypoStrip.earlyPeak - 0.5, `Hypothermia strip shifts alpha peak downward (${hypoStrip.earlyPeak.toFixed(1)} -> ${hypoStrip.latePeak.toFixed(1)} Hz)`);
+  assert.ok(hypoStrip.lateSup >= 2, `Hypothermia strip develops emerging burst-suppression gaps (${hypoStrip.lateSup} suppressed s)`);
   await page.close();
 
   // 4. Workshop page: age coupling + collapsible states + quiz locking + responsive overflow check

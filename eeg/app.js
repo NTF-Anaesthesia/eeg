@@ -85,11 +85,14 @@ function target(drug,d,mods){mods=mods||{};
  // older brain (Purdon 2015): much less power, alpha ~9 dB lower and ~1 Hz slower, suppression at a lighter depth
  if(af>0){p.alpha*=Math.pow(0.12,af);p.slow*=Math.pow(0.32,af);p.delta*=Math.pow(0.32,af);p.theta*=Math.pow(0.4,af);p.bg*=Math.pow(0.5,af);p.beta*=Math.pow(0.6,af);p.spindle*=Math.pow(0.4,af);
   p.alphaF-=(drug==='sevo'?0.5:drug==='mix'?1-0.5*p.sh:1)*af;if(drug!=='mix')p.bs=baseTarget(drug,d>=0.96?d:Math.min(0.95,d+0.12*af)).bs;} // shifted, but never isoelectric unless the slider is
- // N2O transition (Pavone 2016): early high-frequency beta/gamma + alpha attenuation, then paradoxical large slow-delta shift
- const nt=mods._n2oT??(mods.n2oTrans?45:0);
- if(nt>0){const fk=cl(nt/6),sk=cl((nt-10)/25);
-  p.beta+=5.5*fk;p.betaF+=(25-p.betaF)*0.7*fk;p.betaW+=(5-p.betaW)*0.5*fk;
-  p.gamma+=5*fk;p.alpha*=1-0.75*fk;p.slow+=220*sk;p.delta+=140*sk;p.bs*=1-0.6*fk;}
+ // N2O transition (Pavone 2016, PMID 26118489): transient large-amplitude slow-delta surge with reduced alpha and
+ // beta/gamma, followed by increased beta/gamma activity as slow-delta dissipates
+ const nt=mods._n2oT??(mods.n2oTrans?30:0),nk2=mods._n2oK??(mods.n2oTrans?1:0);
+ if(nk2>0&&nt>0){const on=cl(nt/8),sk=nk2*on*(1-cl((nt-42)/18)),fk=nk2*cl((nt-46)/20),ak=nk2*on;
+  p.alpha*=Math.pow(0.20,ak);p.bg*=Math.pow(0.45,sk);p.beta*=Math.pow(0.25,sk);p.gamma*=Math.pow(0.25,sk);
+  p.slow=p.slow*(1-0.3*fk)+210*sk;p.delta=p.delta*(1-0.25*fk)+130*sk;
+  if(fk>0){p.beta+=5.5*fk;p.betaF+=(25-p.betaF)*0.75*fk;p.betaW+=(5-p.betaW)*0.5*fk;p.gamma+=5.5*fk;}
+  p.bs*=1-0.6*ak;}
  // Hypothermia (Mathew 2001): progressive slowing (alpha/theta/beta shift lower, fast power falls) and burst suppression tendency
  const hk=mods._hypoK??(mods.hypothermia?1:0);
  if(hk>0){p.alpha*=Math.pow(0.32,hk);p.alphaF-=2.2*hk;p.thetaF-=1.0*hk;p.beta*=Math.pow(0.25,hk);p.betaF-=3*hk;p.gamma*=Math.pow(0.2,hk);
@@ -159,7 +162,7 @@ function inducedDepth(drug,d){
 class Engine{
  constructor(){this.p=target('propofol',0);
   this.t=0;this.spT=1;this.spOn=false;this.spD=1;this.spF=12;this.kT=3;this.kPh=0;this.kg=1;this.ks=1;this.bsState=0;this.bsTimer=1;this.gate=1;this.drug='propofol';this.d=0;this.mods={};this.diT=0;this.diOn=false;this.nmbT=0;this.nmbS=0;this.tone=1;this.diAcc=0;this.artAcc=0;this.tail=0;this.tailV=0;
-  this.wa=0;this.stT=0;this.stK='';this.blT=2;this.blA=0;this.blP=1;this.dr=0;this.eye=0;this.eyeK=0;this.de=0;this.nmbOn=false;this.n2oT=0;this.hypoK=0;
+  this.wa=0;this.stT=0;this.stK='';this.blT=2;this.blA=0;this.blP=1;this.dr=0;this.eye=0;this.eyeK=0;this.de=0;this.nmbOn=false;this.n2oT=0;this.n2oK=0;this.n2oOn=false;this.hypoK=0;
   // noise streams (ready and carried halves, NSTR x SH), drift states, burst onset wave, electrode noise, awake EMG and movement
   this.rd=new Float64Array(NSTR*SH);this.tl=new Float64Array(NSTR*SH);this.si=SH;this.ssd=1;this.dz=new Float64Array(NSTR);this.dg=new Float64Array(NSTR).fill(1);
   this.gz=0;this.fz=0;this.tz=0;this.ow=0;this.bt=9;this.owT=0.4;this.owA=0;this.en=0;this.mbT=10;this.mbOn=false;this.mbD=1;this.mbA=0;this.mbR=0;this.mvT=60;this.mvP=1;this.mvD=2;this.mvA=0;}
@@ -181,7 +184,7 @@ class Engine{
   const sd=DRIFT.sd,gs=DRIFT.gsd,G=gs*this.gz-gs*gs;
   for(let s=0;s<NSTR;s++){this.dz[s]=this.dz[s]*a+b*randn();this.dg[s]=Math.exp(sd*this.dz[s]-sd*sd+G);}}
  setTarget(drug,d,mods){if(drug!==this.drug||typeof d!==typeof this.d||this.de===0&&!this.deSet)this.de=cloneD(d);this.deSet=true;this.drug=drug;this.d=d;this.mods=mods||{};}
- snap(){this.de=cloneD(this.d);this.updNmb();this.n2oT=this.mods.n2oTrans?45:0;this.mods._n2oT=this.n2oT;this.hypoK=this.mods.hypothermia?1:0;this.mods._hypoK=this.hypoK;this.p=target(this.drug,this.de,this.mods);this.wa=this.mods.warmer?1:0;this.eyeK=this.eyeT(this.p,this.mods.nmbK??(this.mods.nmb?1:0));
+ snap(){this.de=cloneD(this.d);this.updNmb();this.n2oOn=!!this.mods.n2oTrans;this.n2oK=this.n2oOn?1:0;this.n2oT=this.n2oOn?30:0;this.mods._n2oT=this.n2oT;this.mods._n2oK=this.n2oK;this.hypoK=this.mods.hypothermia?1:0;this.mods._hypoK=this.hypoK;this.p=target(this.drug,this.de,this.mods);this.wa=this.mods.warmer?1:0;this.eyeK=this.eyeT(this.p,this.mods.nmbK??(this.mods.nmb?1:0));
   this.tl.fill(0);this.blk();this.blk();this.si=0;} // jump instantly (two hops so the streams start at full, steady level)
  // muscle relaxant given at induction (nmbMode 'auto'), always ('on') or never ('off'); sets mods.nmb, which target() reads.
  // Only when the page set a mode: the Node checks drive mods.nmb directly.
@@ -201,8 +204,9 @@ class Engine{
   const m=this.mods,de=this.de,au=dt/tauUp();
   if(typeof de==='number')this.de+=(this.d-de)*(this.d>de?au:dt/tauDown(this.drug,m));else for(const q in MIX0){const t=this.d[q]||0;de[q]+=(t-de[q])*(t>de[q]?au:dt/tauDown(q,m));}
   this.updNmb();
-  if(m.n2oTrans)this.n2oT=Math.min(120,this.n2oT+dt);else this.n2oT=Math.max(0,this.n2oT-2*dt);
-  m._n2oT=this.n2oT;
+  if(m.n2oTrans){if(!this.n2oOn)this.n2oT=0;this.n2oOn=true;this.n2oK=Math.min(1,this.n2oK+dt/2);this.n2oT=Math.min(120,this.n2oT+dt);}
+  else{this.n2oOn=false;this.n2oK=Math.max(0,this.n2oK-dt/12);if(this.n2oK===0)this.n2oT=0;}
+  m._n2oT=this.n2oT;m._n2oK=this.n2oK;
   this.hypoK+=m.hypothermia?(1-this.hypoK)*dt/45:-this.hypoK*dt/30;
   m._hypoK=this.hypoK;
   const tg=target(this.drug,this.de,m); const k=dt/8; // ~8 s time constant: the spectrum glides to the effect-site state
@@ -373,14 +377,14 @@ const stepR=n=>{swapCh();try{step(n);}finally{swapCh();}};
 // and keeps its own oscillators and its own burst, spindle, blink and diathermy timers, which run at real time
 let deng=null; // made on first use, so the page's start-up random draws are unchanged
 function dispFollow(D,E){D.drug=E.drug;D.d=cloneD(E.d);D.de=cloneD(E.de);D.deSet=true;D.mods=Object.create(E.mods||{});D.nmbOn=E.nmbOn;
- Object.assign(D.p,E.p);D.nmbT=E.nmbT;D.nmbS=E.nmbS;D.tone=E.tone;D.wa=E.wa;D.stT=E.stT;D.stK=E.stK;D.eyeK=E.eyeK;D.n2oT=E.n2oT;D.hypoK=E.hypoK;}
+ Object.assign(D.p,E.p);D.nmbT=E.nmbT;D.nmbS=E.nmbS;D.tone=E.tone;D.wa=E.wa;D.stT=E.stT;D.stK=E.stK;D.eyeK=E.eyeK;D.n2oT=E.n2oT;D.n2oK=E.n2oK;D.n2oOn=E.n2oOn;D.hypoK=E.hypoK;}
 function dispGen(n){if(!deng)deng=new Engine();dispFollow(deng,eng);for(let i=0;i<n;i++){DSIG.push(deng.sample());if(DSIG.length>SIGMAX)DSIG.shift();dProduced++;}}
 // The whole raw trace is redrawn when the state changes (owner, 25 Nov 2026: at 60x the left half of the trace still showed what
 // was happening before). Above 1x, once the effect-site state has moved since the last redraw (index depth 0.03, a band 1.5 dB,
 // suppression, a stimulus, the relaxant or the warmer), the display engines refill the visible seconds from the current state at
 // once, at most every 0.4 s of real time. At 1x the trace is the sim's own signal and sweeps through as it happens.
 let dispKey=null,dispLast=-1e9;
-function dispSig(E){const p=E.p,L=v=>Math.log10(Math.max(0,v)+1e-3);return [p.dH??0,L(p.alpha),L(p.slow+p.delta+p.theta),L(p.beta+p.gamma+p.ar),L(p.emg),p.bs,E.stT>0?1:0,E.nmbOn?1:0,E.wa>0.5?1:0,E.mods?.ecg?1:0,E.n2oT>1?1:0,E.hypoK>0.1?1:0];}
+function dispSig(E){const p=E.p,L=v=>Math.log10(Math.max(0,v)+1e-3);return [p.dH??0,L(p.alpha),L(p.slow+p.delta+p.theta),L(p.beta+p.gamma+p.ar),L(p.emg),p.bs,E.stT>0?1:0,E.nmbOn?1:0,E.wa>0.5?1:0,E.mods?.ecg?1:0,E.n2oK>0.1?(E.n2oT<46?1:2):0,E.hypoK>0.1?1:0];}
 function dispMoved(a,b){if(!a)return true;if(Math.abs(a[0]-b[0])>0.03||Math.abs(a[5]-b[5])>0.05)return true;
  for(let i=1;i<5;i++)if(Math.abs(a[i]-b[i])>0.15)return true;for(let i=6;i<a.length;i++)if(a[i]!==b[i])return true;return false;}
 function dispRefill(){const secs=Math.max(8,mon.skin==='advance'&&typeof advSecs==='function'?advSecs():8),n=Math.min(SIGMAX,Math.round(secs*FS));
@@ -582,7 +586,7 @@ function describe(){const d=typeof eng.de==='number'?eng.de:0;let n,t;
  const af=ageFactor(mods);
  if(mods.elderly&&drug!=='ketamine')t+=' Older patient: lower EEG power, particularly weaker and slower alpha, makes the DSA dimmer. A weak alpha band alone does not establish light anaesthesia. Index behaviour varies; assess the raw EEG and suppression alongside drug effect and clinical context.';
  else if(af>=0.2&&Number.isFinite(mods.age)&&drug!=='ketamine')t+=` Patient age ${mods.age}: coupled older-brain phenotype with attenuated, slightly slower alpha and greater depth sensitivity. Assess the raw EEG and suppression alongside drug delivery and clinical context.`;
- if(mods.n2oTrans)t+=' N₂O transition: clinically, switching from volatile anaesthesia to high-concentration nitrous oxide causes a transient (typically minutes-long) large-amplitude slow-delta oscillation with weakened alpha and elevated beta/gamma (Pavone 2016). In this simulator, onset is compressed to under a minute and held at full strength until switched off for teaching. BIS may mislead; correlate with drug delivery and clinical signs.';
+ if(mods.n2oTrans)t+=' N₂O transition: clinically, switching from volatile anaesthesia to high-concentration nitrous oxide causes a transient (typically minutes-long) large-amplitude slow-delta oscillation with reduced alpha and beta/gamma activity, followed by increased beta/gamma as slow-delta dissipates (Pavone 2016). In this simulator, the slow-delta surge and shift to beta/gamma are compressed into ~1½ minutes and the post-surge pattern holds until switched off for teaching. BIS may mislead; correlate with drug delivery and clinical signs.';
  if(mods.hypothermia)t+=' Hypothermia: progressive cooling slows frontal EEG frequencies, weakens alpha and promotes burst suppression at routine anaesthetic concentrations (Mathew 2001). Check core temperature when slowing or suppression is unexplained.';
  if(mods.ecg)t+=' ECG bleed-through: periodic QRS spikes (~72 bpm) appear on the raw EEG without tripping gross artefact rejection (SQI stays high). In low-voltage or suppressed states, QRS complexes can falsely lower SR and elevate BIS; inspect the raw waveform.';
  if(mods.diathermy)t+=' Diathermy: electrical interference creates bright broadband stripes and reduces signal quality. In this simulator the index holds or disappears as SQI deteriorates; rejection thresholds differ between devices.';
@@ -911,8 +915,8 @@ const LIB=[
  {id:'propket',name:'Propofol + ketamine',drug:'mix',d:{propofol:3.5,ketamine:0.4},m:{},bis:'55–70',txt:'The propofol slow band is there, but the alpha band fades and fast power fills in above 20 Hz. BIS can rise without emergence.'},
  {id:'sevon2o',name:'Sevoflurane + N₂O',drug:'mix',d:{sevo:0.8,n2o:0.6},m:{},bis:'50–60',txt:'Sevoflurane bands with extra fast power from nitrous oxide. BIS may not fully reflect the added anaesthetic effect.'},
  {id:'emg',name:'EMG artefact',drug:'propofol',d:0.55,m:{emg:true},bis:'falsely 65–85',txt:'Broad power climbing into the high frequencies over a normal GA pattern. Check the EMG bar.'},
- {id:'n2otrans',name:'N₂O transition',drug:'sevo',d:0.55,m:{},events:[{at:20,m:{n2oTrans:true}},{at:75,m:{n2oTrans:false}}],bis:'variable',txt:'Baseline sevoflurane, then early beta/gamma activity with alpha loss followed by a paradoxical slow-delta surge and recovery. Clinically this slow-delta oscillation is transient over several minutes (Pavone 2016); this 2½-minute strip compresses onset and recovery for teaching.'},
- {id:'hypo',name:'Hypothermia',drug:'propofol',d:0.57,m:{hypothermia:true},bis:'20–38, SR rising',txt:'Progressive EEG slowing with downward-shifted alpha and emerging burst-suppression gaps at a routine anaesthetic dose. Check core temperature.'},
+ {id:'n2otrans',name:'N₂O transition',drug:'sevo',d:0.55,m:{},events:[{at:20,m:{n2oTrans:true}}],bis:'variable',txt:'Baseline sevoflurane, then a transient large-amplitude slow-delta surge with reduced alpha and beta/gamma, followed by increased beta/gamma activity as slow-delta dissipates. Clinically this transition spans several minutes (Pavone 2016); this 2½-minute strip compresses the sequence for teaching.'},
+ {id:'hypo',name:'Hypothermia',drug:'propofol',d:0.57,m:{},events:[{at:20,m:{hypothermia:true}}],bis:'20–38, SR rising',txt:'Normothermic propofol baseline followed by progressive cooling: EEG frequencies slow, alpha shifts downward and dims, and burst-suppression gaps emerge at a routine anaesthetic dose. Check core temperature (Mathew 2001).'},
  {id:'ecg',name:'ECG bleed-through',drug:'propofol',d:0.88,m:{ecg:true},bis:'falsely higher',txt:'Periodic QRS spikes on the raw EEG during a low-voltage or suppressed state. SQI can stay high while SR reads falsely low; inspect the raw waveform.'}];
 function buildLib(){const el=$('lib');el.innerHTML=LIB.map(x=>`<article class="card"><canvas id="lib-${x.id}" height="110" aria-label="DSA strip: ${x.name}"></canvas><div class="meta"><h3>${x.name}</h3><span class="bis">Model BIS ${x.bis}</span></div><p>${x.txt}</p></article>`).join('');
  let i=0;const next=()=>{if(i>=LIB.length)return;const x=LIB[i++];x.cols=simStrip(x.drug,x.d,x.m,150,null,x.events);drawStrip($('lib-'+x.id),x.cols);setTimeout(next,0);};next();}
