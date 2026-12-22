@@ -76,7 +76,8 @@ body.ws-page{
  .ws-page #settingsButton{margin-left:0}
 }
 @media (min-width:1101px) and (max-width:1280px){
- .ws-page #monitor .monhead{gap:14px}
+ .ws-page #monitor .monhead{gap:8px}
+ .ws-page #channelChoice button{padding:8px 8px}
 }
 .ws-page #monitor.presenting .ws-strip{display:flex;margin:0;padding:0 0 6px}
 .ws-page #monitor.presenting .ws-banner{padding:8px 0 6px}
