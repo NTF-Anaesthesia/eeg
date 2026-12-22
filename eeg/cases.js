@@ -14,14 +14,25 @@
 //  - Schuller PJ et al., Br J Anaesth 2015;115(Suppl 1):i95-i103 (PMID 26174308, DOI 10.1093/bja/aev072): EMG contamination & neuromuscular blockade effects on BIS
 //  - Bruhn J et al., J Clin Monit Comput 2000;16:593-6 (DOI 10.1023/a:1012216600170): BIS behaviour during burst suppression (SR)
 // relaxant: the page's 'on' mode holds a full block through surgery (no facial EMG); reversal returns to 'off'
-const relax=()=>setNmb('on'),reverse=()=>setNmb('off');
-function setCaseMods(o){for(const [k,id] of SMODS)if(k in o){mods[k]=!!o[k];if($(id))$(id).checked=mods[k];}if('elderly' in o){mods.elderly=!!o.elderly;if($('mElder'))$('mElder').checked=mods.elderly;}if(typeof wsEventsSync==='function')wsEventsSync();}
-function clearCaseMods(){let ch=false;
- if(mods.elderly){mods.elderly=false;if($('mElder'))$('mElder').checked=false;ch=true;}
- for(const [k,id] of SMODS)if(mods[k]){mods[k]=false;if($(id))$(id).checked=false;ch=true;}
- if(mods.asym){if(typeof setAsym==='function')setAsym('');else mods.asym='';ch=true;}
- if(mods.nmbMode==='on'){nmReset();mods.nmbK=0;mods.nmb=false;if(typeof setNmb==='function')setNmb('off');else mods.nmbMode='off';ch=true;}
+const caseOwnedMods={elderly:false,emg:false,diathermy:false,asym:false,nmb:false};
+let casePrevCh=null,caseChAuto=false;
+function ownCaseMod(k,on){if(k in caseOwnedMods)caseOwnedMods[k]=!!on;}
+function clearCaseOwnedFlags(){for(const k in caseOwnedMods)caseOwnedMods[k]=false;}
+const relax=()=>{caseOwnedMods.nmb=true;setNmb('on');},reverse=()=>{caseOwnedMods.nmb=false;setNmb('off');};
+function setCaseMods(o){for(const [k,id] of SMODS)if(k in o){mods[k]=!!o[k];caseOwnedMods[k]=mods[k];if($(id))$(id).checked=mods[k];}if('elderly' in o){mods.elderly=!!o.elderly;caseOwnedMods.elderly=mods.elderly;if($('mElder'))$('mElder').checked=mods.elderly;}if(typeof wsEventsSync==='function')wsEventsSync();}
+function setCaseAsym(a){caseOwnedMods.asym=!!a;if(typeof setAsym==='function')setAsym(a);else mods.asym=a;}
+function restoreCaseView(){if(casePrevCh==null)return;const target=casePrevCh;casePrevCh=null;
+ if(typeof ADV!=='undefined'&&ADV.ch!==target){const b=document.querySelector(`#channelChoice [data-ch="${target}"]`);
+  if(mon.skin==='advance'&&b){caseChAuto=true;try{b.click();}finally{caseChAuto=false;}}
+  else{ADV.ch=target;ADV.hc=null;ADV.chartKey=null;}}}
+function clearCaseMods(opts){let ch=false;
+ if(caseOwnedMods.elderly){caseOwnedMods.elderly=false;if(mods.elderly){mods.elderly=false;if($('mElder'))$('mElder').checked=false;ch=true;}}
+ for(const [k,id] of SMODS)if(caseOwnedMods[k]){caseOwnedMods[k]=false;if(mods[k]){mods[k]=false;if($(id))$(id).checked=false;ch=true;}}
+ if(caseOwnedMods.asym){caseOwnedMods.asym=false;if(mods.asym){if(typeof setAsym==='function')setAsym('');else mods.asym='';ch=true;}}
+ if(caseOwnedMods.nmb){caseOwnedMods.nmb=false;if(mods.nmbMode==='on'){nmReset();mods.nmbK=0;mods.nmb=false;if(typeof setNmb==='function')setNmb('off');else mods.nmbMode='off';ch=true;}}
+ if(!opts?.keepView)restoreCaseView();
  if(ch){applyTarget();dirty=true;if(typeof wsEventsSync==='function')wsEventsSync();if(typeof syncLearning==='function')syncLearning();}}
+document.querySelectorAll('#channelChoice button').forEach(b=>b.addEventListener('click',()=>{if(!caseChAuto)casePrevCh=null;}));
 const CASES={
  tci:{label:'Propofol TCI: induction to emergence',pt:{sex:'M',age:45,height:172,weight:72},model:'schnider',steps:[
   {at:0,pump:{target:0},cap:'Awake baseline before induction. Note the raw EEG, the DSA and SEF95.',ev:'Awake baseline.'},
@@ -91,8 +102,8 @@ const CASES={
   {at:40,pump:{target:5.5},cap:'Induction: propofol TCI, Schnider effect-site target 5.5 µg/ml. Both hemispheres build symmetric slow-delta and alpha bands.',ev:'Induction.'},
   {at:110,act:relax,cap:'Relaxant given after loss of consciousness.',ev:'Relaxant given.'},
   {at:170,pump:{target:3.5},cap:'Symmetric bilateral maintenance at 3.5 µg/ml: matched Left and Right DSAs, comparable SEF95 and ASYM inside the ±20% band.',ev:'Maintenance.'},
-  {at:420,act:()=>setAsym('R'),cap:'Right carotid cross-clamp at unchanged Ce 3.5 µg/ml: Right-sided alpha loss and slowing develop and ASYM shifts prominently toward Left, while the Left hemisphere remains reassuring.',ev:'Hemispheric change.'},
-  {at:660,act:()=>setAsym(''),cap:'Perfusion pressure augmented and shunt placed / clamp released: Right alpha recovers, both DSAs match again and ASYM returns inside ±20%.',ev:'Symmetry restored.'},
+  {at:420,act:()=>setCaseAsym('R'),cap:'Right carotid cross-clamp at unchanged Ce 3.5 µg/ml: Right-sided alpha loss and slowing develop and ASYM shifts prominently toward Left, while the Left hemisphere remains reassuring.',ev:'Hemispheric change.'},
+  {at:660,act:()=>setCaseAsym(''),cap:'Perfusion pressure augmented and shunt placed / clamp released: Right alpha recovers, both DSAs match again and ASYM returns inside ±20%.',ev:'Symmetry restored.'},
   {at:1080,pump:{target:0},act:reverse,cap:'Emergence: propofol stopped, relaxant reversed. Both hemispheres lighten symmetrically.',ev:'Anaesthetic stopped; relaxant reversed.'},
   {at:1800,end:true,cap:'Case complete. Compare the clamp period on Left vs Right DSA and ASYM: a unilateral Left sensor would have missed right-hemispheric hypoperfusion.',ev:'Case complete.'}]}
 };
@@ -100,10 +111,12 @@ const CASES={
 // 0 minutes, there should be nothing on the DSA"); the awake pre-roll still runs so the index and the raw EEG are settled
 function wsTrendStart(){ADV.pre=null;ADV.review=null;ADV.win=5;ADV.t0=ADV.cut=Math.floor(simT);ADV.hc=null;if(typeof advInval==='function')advInval();}
 // start a case: awake pre-roll so the index and raw EEG are settled (the trend starts empty), a fresh timeline, the pump set for this patient, then the steps
-function startCase(id){const c=CASES[id];if(!c||TL.busy)return false;stopStory();learningFocus=null;
+function startCase(id){const c=CASES[id];if(!c||TL.busy)return false;stopStory();learningFocus=null;clearCaseOwnedFlags();
  nmReset();setNmb('off');if(typeof setAsym==='function')setAsym('');else mods.asym='';
- mods.elderly=!!c.elderly;mods.emg=mods.diathermy=mods.blink=mods.warmer=false;for(const [k,el] of SMODS)if($(el))$(el).checked=false;if($('mElder'))$('mElder').checked=mods.elderly;
- if(c.bi&&mon.skin==='advance'&&typeof ADV!=='undefined'&&ADV.ch!==4){const b=document.querySelector('#channelChoice [data-ch="4"]');if(b)b.click();}
+ mods.elderly=!!c.elderly;caseOwnedMods.elderly=mods.elderly;mods.emg=mods.diathermy=mods.blink=mods.warmer=false;for(const [k,el] of SMODS)if($(el))$(el).checked=false;if($('mElder'))$('mElder').checked=mods.elderly;
+ if(c.bi){if(mon.skin==='advance'&&typeof ADV!=='undefined'&&ADV.ch!==4){const urlBi=new URLSearchParams(location.search).get('bi')==='1';if(!urlBi&&casePrevCh==null)casePrevCh=ADV.ch;const b=document.querySelector('#channelChoice [data-ch="4"]');if(b){caseChAuto=true;try{b.click();}finally{caseChAuto=false;}}}}
+ else restoreCaseView();
+ if(typeof wsEventsSync==='function')wsEventsSync();
  eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';pumpStart();PUMP.opioid=false;PUMP.model=c.model;PUMP.pt=Object.assign({},c.pt);pumpModes();pumpUI();snapAll();
  step(300*FS);stepR(300*FS);simT+=300;wsTrendStart();
  TL.snaps=[];TL.events=[];TL.key='';TL.t0=simT;TL.max=simT;tim.sup=tim.low=R.tim.sup=R.tim.low=0;PUMP.hist=[];
@@ -118,6 +131,7 @@ const caseSel=$('caseChoice');
 caseSel.addEventListener('change',e=>{
  if(e.target.value){startCase(e.target.value);return;}
  stopStory();
+ clearCaseMods();
  if(typeof qz!=='undefined'&&qz.on){qzReset(null);qzUI();}
  caseUrl(null);$('storyCap').textContent='';
 });

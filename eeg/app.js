@@ -616,13 +616,13 @@ $('depth').addEventListener('pointerdown',()=>{popDown=true;showPop();});
 addEventListener('pointerup',()=>{if(popDown){popDown=false;clearTimeout(popT);popT=setTimeout(()=>{$('tgtPop').hidden=true;},1100);}});
 $('depth').addEventListener('blur',()=>{popDown=false;$('tgtPop').hidden=true;});
 $('depth').oninput=e=>{stopStory();$('storyCap').textContent='';depth=e.target.value/100;applyTarget();showPop();};
-$('mElder').onchange=e=>{mods.elderly=e.target.checked;applyTarget();};
-$('mEmg').onchange=e=>{mods.emg=e.target.checked;applyTarget();};
+$('mElder').onchange=e=>{mods.elderly=e.target.checked;if(typeof ownCaseMod==='function')ownCaseMod('elderly',false);applyTarget();};
+$('mEmg').onchange=e=>{mods.emg=e.target.checked;if(typeof ownCaseMod==='function')ownCaseMod('emg',false);applyTarget();};
 // muscle relaxant (owner, 14 Oct 2026: on by default): 'auto' gives it at induction and reverses it at emergence, so the
 // awake patient still reads 90s; 'on' paralyses an awake patient now (the awake-paralysis pitfall); 'off' for the EMG teaching
 mods.nmbMode='off';
 function setNmb(m){mods.nmbMode=m;document.querySelectorAll('#nmbSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.nmb===m));applyTarget();}
-document.querySelectorAll('#nmbSeg button').forEach(b=>b.onclick=()=>setNmb(b.dataset.nmb));
+document.querySelectorAll('#nmbSeg button').forEach(b=>b.onclick=()=>{if(typeof ownCaseMod==='function')ownCaseMod('nmb',false);setNmb(b.dataset.nmb);});
 // ===== relaxant buttons and the nerve-stimulator readout =====
 mods.nmbK=0; // from here the block model drives the relaxant effect
 function nmHint(r){if(!nm.given&&nm.ce<0.05)return 'No relaxant on board.';
@@ -633,7 +633,7 @@ function nmHint(r){if(!nm.given&&nm.ce<0.05)return 'No relaxant on board.';
 function nmUI(){const r=nmRead(),t=`T1 ${Math.round(r.t1)}% · TOF count ${r.tofc}`+(r.ptc!=null?` · PTC ${r.ptc}`:'')+(r.tofr!=null?` · TOFr ${r.tofr.toFixed(2)}`:'');
  txt('nmRead',nm.given||nm.ce>0.05?t:'No relaxant given');txt('nmHint',nmHint(r));txt('s2Nm',nm.given||nm.ce>0.05?`TOFc ${r.tofc}`+(r.tofr!=null?` · ${r.tofr.toFixed(2)}`:r.ptc!=null?` · PTC ${r.ptc}`:''):'none');}
 function setAsym(a){mods.asym=a;document.querySelectorAll('#asymSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.asym===a));applyTarget();}
-document.querySelectorAll('#asymSeg button').forEach(b=>b.onclick=()=>setAsym(b.dataset.asym));
+document.querySelectorAll('#asymSeg button').forEach(b=>b.onclick=()=>{if(typeof ownCaseMod==='function')ownCaseMod('asym',false);setAsym(b.dataset.asym);});
 // emergence: stop every drug; the effect site falls slowly (the relaxant is reversed once the patient is light)
 function setCase(c){mods.caseLen=c;document.querySelectorAll('#caseSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.case===c));}
 mods.caseLen='medium';
@@ -642,7 +642,7 @@ $('wakeBtn').onclick=()=>{stopStory();nmSug(2);
  if(drug==='mix'){Object.assign(mix,MIX0);syncMix();depth=mix;}else{depth=0;$('depth').value=0;}
  applyTarget();if(paused)$('pause').click();$('storyCap').textContent='Emergence: drug targets are zero. Watch the evolving EEG and DSA as the modelled effect wears off; the processed index responds with a delay.';};
 $('tReset').onclick=()=>{tim.sup=tim.low=R.tim.sup=R.tim.low=0;dirty=true;};
-$('mDia').onchange=e=>{mods.diathermy=e.target.checked;applyTarget();};
+$('mDia').onchange=e=>{mods.diathermy=e.target.checked;if(typeof ownCaseMod==='function')ownCaseMod('diathermy',false);applyTarget();};
 // ===== target BIS: what the monitor will settle on for the dose set =====
 // A throwaway engine is started at the target and run 36 sim-s; BIS comes from the same features and formula as the
 // live monitor. Computed 180 ms after the last change (cheap: ~15 ms) so dragging stays smooth.
@@ -759,8 +759,9 @@ const STORY=[
  {at:650,end:true,cap:'Demonstration complete. Drag the timeline back to compare induction and emergence, or adjust depth to explore further.'}];
 let story=null;const SMODS=[['emg','mEmg'],['diathermy','mDia']];
 function storyButtonUI(label){if(typeof syncPlayback==='function')syncPlayback();else $('storyBtn').textContent=label;}
-function stopStory(){if(!story)return;const wasCase=!!story.case;story=null;if(wasCase&&typeof clearCaseMods==='function')clearCaseMods();storyButtonUI('Play induction → emergence');}
+function stopStory(){if(!story)return;story=null;storyButtonUI('Play induction → emergence');}
 $('storyBtn').onclick=()=>{if(story){stopStory();$('storyCap').textContent='';return;}
+ if(typeof clearCaseMods==='function')clearCaseMods();
  nmReset();story={t0:simT,i:-1};mods.elderly=false;$('mElder').checked=false;for(const [k,id] of SMODS){mods[k]=false;$(id).checked=false;}setNmb('off');eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';tim.sup=tim.low=R.tim.sup=R.tim.low=0;setSpeed(10);
  if(paused)$('pause').click();storyButtonUI('Stop demonstration');};
 // workshop cases (cases.js) bring their own steps, which may also set the TCI pump (pump) and call act(). A case shows its
@@ -777,7 +778,7 @@ function runStory(){if(!story)return;const t=simT-story.t0,steps=storySteps();
   if(s.stim)stimAll(s.stim,'script');else if(s.mods){eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';}
   if(s.pump&&typeof pumpSet==='function')pumpSet(s.pump);if(typeof s.act==='function')s.act();
   applyTarget();if(s.snap)snapAll();$('storyCap').textContent=storyCapText(story.i,steps);
-  if(s.end){const wasCase=!!story.case;story=null;if(wasCase&&typeof clearCaseMods==='function')clearCaseMods();storyButtonUI('Replay demonstration');if(!wasCase)setSpeed(1);return;}}}
+  if(s.end){const wasCase=!!story.case;story=null;storyButtonUI('Replay demonstration');if(!wasCase)setSpeed(1);return;}}}
 
 // ===== explainer animation =====
 const cEx=$('cEx');

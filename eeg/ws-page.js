@@ -122,13 +122,13 @@ const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAt
   }
   dirty=true;wsEventsSync();});
  evEmg.addEventListener('click',()=>{if(evEmg.disabled||wsEventsLocked()||TL.busy)return;
-  mods.emg=!mods.emg;if($('mEmg'))$('mEmg').checked=mods.emg;
+  mods.emg=!mods.emg;if(typeof ownCaseMod==='function')ownCaseMod('emg',false);if($('mEmg'))$('mEmg').checked=mods.emg;
   applyTarget();if(mods.emg&&paused)$('pause').click();
   if(mods.emg)setCap(mods.nmbMode==='on'||mods.nmb?WS_EV_CAP.emgNmb:WS_EV_CAP.emg);
   else{clrCap(WS_EV_CAP.emg);clrCap(WS_EV_CAP.emgNmb);}
   dirty=true;wsEventsSync();});
  evDia.addEventListener('click',()=>{if(evDia.disabled||wsEventsLocked()||TL.busy)return;
-  mods.diathermy=!mods.diathermy;if($('mDia'))$('mDia').checked=mods.diathermy;
+  mods.diathermy=!mods.diathermy;if(typeof ownCaseMod==='function')ownCaseMod('diathermy',false);if($('mDia'))$('mDia').checked=mods.diathermy;
   applyTarget();if(mods.diathermy&&paused)$('pause').click();
   if(mods.diathermy)setCap(WS_EV_CAP.dia);else clrCap(WS_EV_CAP.dia);
   dirty=true;wsEventsSync();});

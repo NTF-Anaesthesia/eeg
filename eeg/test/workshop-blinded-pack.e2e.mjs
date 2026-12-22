@@ -161,51 +161,87 @@ try {
     assert.ok(Math.abs(rec.asym) < 28 && rec.asym < clamp.asym - 15, `bilateral ASYM recovers toward zero (${rec.asym.toFixed(1)}%)`);
     assert.ok(Math.abs(rec.alphaL - rec.alphaR) < 3.5, `bilateral alpha symmetric again (${rec.alphaL.toFixed(1)} vs ${rec.alphaR.toFixed(1)} dB)`);
 
-    // Switching away from bilatasym clears mods.asym
-    await page.selectOption('#caseChoice', 'tci');
+    // Switching away from bilatasym clears mods.asym and restores prior unilateral view (ADV.ch === 2)
+    await page.selectOption('#caseChoice', 'emgtrap');
     assert.equal(await page.evaluate(() => mods.asym || ''), '', 'switching away from bilatasym clears asym');
+    assert.equal(await page.evaluate(() => ADV.ch), 2, 'switching from bilatasym to emgtrap restores prior unilateral view');
+    await page.selectOption('#caseChoice', 'elderbs');
+    assert.equal(await page.evaluate(() => ADV.ch), 2, 'subsequent elderbs stays in unilateral view');
     await ctx.close();
   }
 
-  // ===== 1D. Case-owned modifier cleanup on deselect -> Induce, normal end -> Induce, direct Induce/Emerge, and rewind =====
+  // Explicit ?bi=1 stays bilateral after leaving bilatasym; unreachable EEG_LESSONS.asymmetry removed
   {
-    // (a) bilatasym at 580 s -> choose blank case -> press Induce: mods.asym and nmbMode clear cleanly
-    const { ctx, page } = await openPage(`${BASE_WS}?case=bilatasym&blind=1`);
-    await runTo(page, 580);
-    assert.equal(await page.evaluate(() => mods.asym), 'R', 'bilatasym at 580 s has right-sided asymmetry active');
-    await page.selectOption('#caseChoice', '');
-    assert.deepEqual(
-      await page.evaluate(() => ({ story, asym: mods.asym || '', elderly: mods.elderly, emg: mods.emg, dia: mods.diathermy, nmbMode: mods.nmbMode })),
-      { story: null, asym: '', elderly: false, emg: false, dia: false, nmbMode: 'off' },
-      'deselecting bilatasym clears asym and case-owned modifiers'
-    );
-    await page.click('#induceBtn');
-    await page.evaluate(() => { paused = true; tlRun(340); dirty = true; });
-    const afterBilat = await measure(page, 30);
-    assert.equal(afterBilat.asymMod, '', 'Induce after deselecting bilatasym keeps asym cleared');
-    assert.ok(Math.abs(afterBilat.asym) < 28, `Induce after deselecting bilatasym is symmetric (ASYM=${afterBilat.asym.toFixed(1)}%)`);
-    assert.ok(Math.abs(afterBilat.alphaL - afterBilat.alphaR) < 3.5, `Induce after deselecting bilatasym has symmetric alpha (${afterBilat.alphaL.toFixed(1)} vs ${afterBilat.alphaR.toFixed(1)} dB)`);
-
-    // Direct Induce interruption of bilatasym mid-clamp clears asym
-    await page.selectOption('#caseChoice', 'bilatasym');
-    await runTo(page, 580);
-    assert.equal(await page.evaluate(() => mods.asym), 'R');
-    await page.click('#induceBtn');
-    assert.equal(await page.evaluate(() => mods.asym || ''), '', 'direct Induce interruption of bilatasym clears asym');
-    assert.equal(await page.evaluate(() => mods.nmbMode), 'off', 'direct Induce interruption clears case relaxant');
+    const { ctx, page } = await openPage(`${BASE_WS}?case=bilatasym&bi=1&blind=1`);
+    assert.equal(await page.evaluate(() => ADV.ch), 4, 'bilatasym with ?bi=1 opens bilateral');
+    assert.equal(await page.evaluate(() => typeof EEG_LESSONS.asymmetry), 'undefined', 'unreachable asymmetry lesson removed');
+    await page.selectOption('#caseChoice', 'emgtrap');
+    assert.equal(await page.evaluate(() => ADV.ch), 4, 'explicit ?bi=1 persists when switching away from bilatasym');
     await ctx.close();
   }
 
+  // ===== 1D. Manual TCI pump takeover preserves pathology/artefact & tci nmbMode; cleanup only on deselect/Reset/new case/Induce =====
+  const setTarget = async (p, v) => {
+    await p.locator('#pTgt').evaluate((el, val) => {
+      el.value = String(val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, v);
+  };
+
+  // (a) emgtrap: manual target change, Events bolus, and Emerge preserve EMG/diathermy; deselect/Reset/Induce clear case-owned mods
   {
-    // (b) emgtrap at 600 s -> choose blank case -> press Induce: EMG & diathermy both cleared (and drawer syncs)
     const { ctx, page } = await openPage(`${BASE_WS}?case=emgtrap&blind=1`);
+    await runTo(page, 510);
+    const beforeTakeover = await measure(page, 25);
+    assert.ok(beforeTakeover.emgMod && beforeTakeover.emgL >= 45, `emgtrap at 510 s has EMG active (${beforeTakeover.emgL?.toFixed(1)} dB)`);
+
+    // Manual propofol target 3.5 -> 3.6 ends script WITHOUT wiping EMG artefact
+    await setTarget(page, 3.6);
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, target: PUMP.target, emg: mods.emg })),
+      { story: null, target: 3.6, emg: true },
+      'emgtrap manual target takeover ends script while preserving EMG modifier'
+    );
+    await page.evaluate(() => { paused = true; tlRun(45); dirty = true; });
+    const afterTakeover = await measure(page, 25);
+    assert.equal(afterTakeover.emgMod, true, 'emgtrap EMG modifier stays on after manual takeover');
+    assert.ok(afterTakeover.emgL >= 45, `emgtrap EMG artefact persists after manual takeover (${afterTakeover.emgL?.toFixed(1)} dB)`);
+    assert.ok(afterTakeover.bisL > 55, `emgtrap spurious high BIS persists after manual takeover (${afterTakeover.bisL?.toFixed(1)})`);
+
+    // Reset after manual takeover clears case-owned EMG cleanly
+    await page.click('#pReset');
+    assert.equal(await page.evaluate(() => mods.emg), false, 'Reset after emgtrap manual takeover clears case-owned EMG');
+
+    // Events drawer bolus during emgtrap ends script WITHOUT wiping EMG
+    await page.selectOption('#caseChoice', 'emgtrap');
+    await runTo(page, 510);
+    await page.click('#wsEventsSummary');
+    await page.click('#wsEvBolus');
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, emg: mods.emg })),
+      { story: null, emg: true },
+      'Events drawer bolus during emgtrap ends script without wiping EMG'
+    );
+
+    // Direct Emerge during emgtrap at 600 s ends script WITHOUT wiping EMG/diathermy
+    await page.selectOption('#caseChoice', 'emgtrap');
     await runTo(page, 600);
-    assert.deepEqual(await page.evaluate(() => ({ emg: mods.emg, dia: mods.diathermy })), { emg: true, dia: true }, 'emgtrap at 600 s has EMG and diathermy on');
+    assert.deepEqual(await page.evaluate(() => ({ emg: mods.emg, dia: mods.diathermy })), { emg: true, dia: true });
+    await page.click('#wakeBtn');
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, emg: mods.emg, dia: mods.diathermy })),
+      { story: null, emg: true, dia: true },
+      'Emerge during emgtrap ends script without wiping EMG or diathermy'
+    );
+
+    // Deselecting emgtrap at 600 s -> Induce clears EMG & diathermy and syncs drawer badge
+    await page.selectOption('#caseChoice', 'emgtrap');
+    await runTo(page, 600);
     await page.selectOption('#caseChoice', '');
     assert.deepEqual(
       await page.evaluate(() => ({ story, emg: mods.emg, dia: mods.diathermy, elderly: mods.elderly, asym: mods.asym || '', nmbMode: mods.nmbMode })),
       { story: null, emg: false, dia: false, elderly: false, asym: '', nmbMode: 'off' },
-      'deselecting emgtrap clears EMG and diathermy'
+      'deselecting emgtrap clears case-owned EMG and diathermy'
     );
     assert.equal((await page.textContent('#wsEventsStatus')).trim(), '', 'Events drawer status badge clears after deselecting emgtrap');
     await page.click('#induceBtn');
@@ -214,31 +250,41 @@ try {
     assert.equal(afterEmg.emgMod, false, 'Induce after deselecting emgtrap keeps EMG off');
     assert.equal(afterEmg.diaMod, false, 'Induce after deselecting emgtrap keeps diathermy off');
     assert.ok(afterEmg.emgL < 36 && afterEmg.sqiL >= 85, `Induce after deselecting emgtrap yields clean GA (EMG=${afterEmg.emgL?.toFixed(1)}, SQI=${afterEmg.sqiL})`);
-
-    // Direct Emerge interruption of emgtrap mid-artefact clears EMG and diathermy
-    await page.selectOption('#caseChoice', 'emgtrap');
-    await runTo(page, 600);
-    assert.deepEqual(await page.evaluate(() => ({ emg: mods.emg, dia: mods.diathermy })), { emg: true, dia: true });
-    await page.click('#wakeBtn');
-    assert.deepEqual(await page.evaluate(() => ({ emg: mods.emg, dia: mods.diathermy, nmbMode: mods.nmbMode })), { emg: false, dia: false, nmbMode: 'off' },
-      'direct Emerge interruption of emgtrap clears EMG, diathermy, and relaxant');
     await ctx.close();
   }
 
+  // (b) elderbs: manual target change preserves mods.elderly & nmbMode; normal end -> Induce clears elderly; rewind restores it
   {
-    // (c) elderbs run to normal end -> press Induce: older-brain phenotype cleared; rewind back restores it
     const { ctx, page } = await openPage(`${BASE_WS}?case=elderbs&blind=1`);
     await runTo(page, 360);
     const elderWeak = await measure(page, 25);
     assert.equal(elderWeak.elderly, true, 'elderbs enables elderly during case');
-    await runTo(page, 1810);
+
+    // Manual propofol target 3.5 -> 3.6 ends script WITHOUT clearing mods.elderly or nmbMode
+    await setTarget(page, 3.6);
     assert.deepEqual(
-      await page.evaluate(() => ({ story, elderly: mods.elderly, emg: mods.emg, dia: mods.diathermy, asym: mods.asym || '' })),
-      { story: null, elderly: false, emg: false, dia: false, asym: '' },
-      'elderbs clears older-brain phenotype when case ends normally'
+      await page.evaluate(() => ({ story, target: PUMP.target, elderly: mods.elderly, age: PUMP.pt.age, nmbMode: mods.nmbMode })),
+      { story: null, target: 3.6, elderly: true, age: 82, nmbMode: 'on' },
+      'elderbs manual target takeover preserves elderly phenotype, age 82, and nmbMode'
     );
 
-    // Rewinding timeline back into elderbs restores older-brain phenotype, then Induce clears it again
+    // Fresh Induce after manual takeover clears case-owned elderly and nmbMode
+    await page.click('#induceBtn');
+    assert.deepEqual(
+      await page.evaluate(() => ({ elderly: mods.elderly, nmbMode: mods.nmbMode })),
+      { elderly: false, nmbMode: 'off' },
+      'Induce after elderbs manual takeover clears case-owned elderly and nmbMode'
+    );
+
+    // Run elderbs to normal end -> rewind restores elderly -> Induce clears it -> run to normal end -> Induce yields normal adult alpha
+    await page.selectOption('#caseChoice', 'elderbs');
+    await runTo(page, 1810);
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, elderly: mods.elderly, age: PUMP.pt.age })),
+      { story: null, elderly: true, age: 82 },
+      'elderbs keeps elderly phenotype consistent with age 82 after normal end until Induce/Reset/new case'
+    );
+
     const tEnd = await page.evaluate(() => simT);
     await page.evaluate(t => tlJump(t), tEnd - 1270);
     await page.waitForFunction(() => !TL.busy);
@@ -247,15 +293,110 @@ try {
     await page.click('#induceBtn');
     assert.equal(await page.evaluate(() => mods.elderly), false, 'Induce after rewind clears elderbs older-brain phenotype');
 
-    // Run to normal end again, then Induce and verify normal adult GA alpha (not older-brain attenuated)
     await page.selectOption('#caseChoice', 'elderbs');
     await runTo(page, 1810);
-    assert.equal(await page.evaluate(() => mods.elderly), false, 'second normal end clears elderly flag');
     await page.click('#induceBtn');
     await page.evaluate(() => { paused = true; tlRun(340); dirty = true; });
     const afterElder = await measure(page, 25);
     assert.equal(afterElder.elderly, false, 'Induce after elderbs end runs with normal adult phenotype');
     assert.ok(afterElder.alphaL > elderWeak.alphaL + 4, `Induce after elderbs end produces normal adult alpha power (${elderWeak.alphaL.toFixed(1)} -> ${afterElder.alphaL.toFixed(1)} dB)`);
+    await ctx.close();
+  }
+
+  // (c) bilatasym: manual target change preserves mods.asym & 4-ch view; deselect/Reset/Induce clear asym & restore prior 2-ch view
+  {
+    const { ctx, page } = await openPage(`${BASE_WS}?case=bilatasym&blind=1`);
+    await runTo(page, 580);
+    assert.equal(await page.evaluate(() => mods.asym), 'R', 'bilatasym at 580 s has right-sided asymmetry active');
+
+    // Manual propofol target 3.5 -> 3.6 ends script WITHOUT wiping right-sided asymmetry or bilateral view
+    await setTarget(page, 3.6);
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, target: PUMP.target, asym: mods.asym, ch: ADV.ch, nmbMode: mods.nmbMode })),
+      { story: null, target: 3.6, asym: 'R', ch: 4, nmbMode: 'on' },
+      'bilatasym manual target takeover preserves right-sided asymmetry, 4-channel view, and nmbMode'
+    );
+    await page.evaluate(() => { paused = true; tlRun(45); dirty = true; });
+    const afterTakeover = await measure(page, 30);
+    assert.equal(afterTakeover.asymMod, 'R', 'bilatasym asymmetry persists after manual takeover');
+    assert.ok(afterTakeover.alphaL - afterTakeover.alphaR > 4.5, `bilatasym unilateral R alpha loss persists (${afterTakeover.alphaL.toFixed(1)} vs ${afterTakeover.alphaR.toFixed(1)} dB)`);
+    assert.ok(afterTakeover.asym > 20, `bilatasym ASYM > 20% persists after manual takeover (${afterTakeover.asym.toFixed(1)}%)`);
+
+    // Reset after manual takeover clears asym and restores unilateral view
+    await page.click('#pReset');
+    assert.deepEqual(
+      await page.evaluate(() => ({ asym: mods.asym || '', ch: ADV.ch, nmbMode: mods.nmbMode })),
+      { asym: '', ch: 2, nmbMode: 'off' },
+      'Reset after bilatasym manual takeover clears asym, nmbMode, and restores unilateral view'
+    );
+
+    // Deselecting bilatasym at 580 s -> Induce runs cleanly symmetric in unilateral view
+    await page.selectOption('#caseChoice', 'bilatasym');
+    await runTo(page, 580);
+    await page.selectOption('#caseChoice', '');
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, asym: mods.asym || '', ch: ADV.ch, elderly: mods.elderly, emg: mods.emg, dia: mods.diathermy, nmbMode: mods.nmbMode })),
+      { story: null, asym: '', ch: 2, elderly: false, emg: false, dia: false, nmbMode: 'off' },
+      'deselecting bilatasym clears asym, case-owned modifiers, and restores unilateral view'
+    );
+    await page.click('#induceBtn');
+    await page.evaluate(() => { paused = true; tlRun(340); dirty = true; });
+    const afterBilat = await measure(page, 30);
+    assert.equal(afterBilat.asymMod, '', 'Induce after deselecting bilatasym keeps asym cleared');
+    assert.ok(Math.abs(afterBilat.asym) < 28, `Induce after deselecting bilatasym is symmetric (ASYM=${afterBilat.asym.toFixed(1)}%)`);
+    assert.ok(Math.abs(afterBilat.alphaL - afterBilat.alphaR) < 3.5, `Induce after deselecting bilatasym has symmetric alpha (${afterBilat.alphaL.toFixed(1)} vs ${afterBilat.alphaR.toFixed(1)} dB)`);
+
+    // Direct Induce interruption of bilatasym mid-clamp clears asym and restores unilateral view
+    await page.selectOption('#caseChoice', 'bilatasym');
+    await runTo(page, 580);
+    assert.equal(await page.evaluate(() => mods.asym), 'R');
+    await page.click('#induceBtn');
+    assert.deepEqual(
+      await page.evaluate(() => ({ asym: mods.asym || '', ch: ADV.ch, nmbMode: mods.nmbMode })),
+      { asym: '', ch: 2, nmbMode: 'off' },
+      'direct Induce interruption of bilatasym clears asym, relaxant, and restores unilateral view'
+    );
+    await ctx.close();
+  }
+
+  // (d) Existing case tci manual takeover parity (nmbMode stays 'on') + user-toggled Events drawer modifier survives takeover & script end
+  {
+    const { ctx, page } = await openPage(`${BASE_WS}?case=tci&blind=1`);
+    await runTo(page, 500);
+    assert.equal(await page.evaluate(() => mods.nmbMode), 'on', 'tci at 500 s has nmbMode on');
+
+    // User manually toggles Diathermy via Events drawer during tci
+    await page.click('#wsEventsSummary');
+    await page.click('#wsEvDia');
+    assert.equal(await page.evaluate(() => mods.diathermy), true, 'user toggled diathermy on via Events drawer');
+
+    // Manual propofol target 3.5 -> 3.6 keeps nmbMode === 'on' AND keeps user-toggled diathermy
+    await setTarget(page, 3.6);
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, target: PUMP.target, nmbMode: mods.nmbMode, dia: mods.diathermy })),
+      { story: null, target: 3.6, nmbMode: 'on', dia: true },
+      'tci manual takeover preserves nmbMode on (matching origin/main) and user-toggled diathermy'
+    );
+
+    // Reset clears case-owned nmbMode but NEVER wipes user-toggled diathermy
+    await page.click('#pReset');
+    assert.deepEqual(
+      await page.evaluate(() => ({ nmbMode: mods.nmbMode, dia: mods.diathermy })),
+      { nmbMode: 'off', dia: true },
+      'Reset clears case-owned nmbMode while preserving user-toggled Events drawer diathermy'
+    );
+
+    // User-toggled Events drawer EMG survives normal script end (s.end)
+    await page.selectOption('#caseChoice', 'tci');
+    await runTo(page, 500);
+    await page.click('#wsEvEmg');
+    assert.equal(await page.evaluate(() => mods.emg), true, 'user toggled EMG on via Events drawer during tci');
+    await runTo(page, 1810);
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, emg: mods.emg })),
+      { story: null, emg: true },
+      'user-toggled Events drawer EMG survives normal script end'
+    );
     await ctx.close();
   }
 
