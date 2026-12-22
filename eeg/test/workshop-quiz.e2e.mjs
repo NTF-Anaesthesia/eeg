@@ -11,6 +11,17 @@ const runTo=t=>page.evaluate(t=>{if(story)tlRun(Math.max(0,story.t0+t-simT));},t
 const card=()=>page.waitForSelector('#quizCard:not([hidden]) #quizTitle');
 const answer=async a=>{for(const [q,v] of Object.entries(a))await page.check(`#quizForm input[name=q_${q}][value="${v}"]`);await page.click('#quizCheck');};
 try{
+ // Cancelling from the workshop case picker keeps quiz mode on and the case anonymous.
+ await page.goto(BASE+'workshop/?case=tci&quiz=1');await ready();
+ const caseOption=page.locator('#caseChoice option[value=tci]');
+ const neutralName=await caseOption.textContent();
+ assert.match(neutralName,/^Case [A-D]$/);
+ assert.equal(await page.evaluate(()=>qz.case),'tci');
+ await page.selectOption('#caseChoice','');
+ await page.waitForTimeout(300);
+ assert.ok(await page.locator('#quizCard').isHidden(),'cancelled case does not open a summary');
+ assert.deepEqual(await page.evaluate(()=>({quiz:qz.on,case:qz.case,story})),{quiz:true,case:null,story:null});
+ assert.equal(await caseOption.textContent(),neutralName,'cancelled case name stays hidden');
  await page.goto(BASE+'?workshop=1&case=tci&quiz=1');await ready();
  // banners: text only, both names, no images
  const ban=await page.locator('#wsBanner');assert.ok(await ban.isVisible(),'workshop strip shows with ?workshop=1');

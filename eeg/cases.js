@@ -73,7 +73,12 @@ const wsStrip=document.createElement('div');wsStrip.className='ws-strip';wsStrip
 wsStrip.innerHTML=`<label class="ws-case"><span>Case</span><select id="caseChoice"><option value="">Choose a workshop case…</option>${Object.entries(CASES).map(([k,c])=>`<option value="${k}">${c.label}</option>`).join('')}</select></label>`;
 workspace.querySelector('.monhead').after(wsStrip);
 const caseSel=$('caseChoice');
-caseSel.addEventListener('change',e=>{if(e.target.value)startCase(e.target.value);else{stopStory();caseUrl(null);$('storyCap').textContent='';}});
+caseSel.addEventListener('change',e=>{
+ if(e.target.value){startCase(e.target.value);return;}
+ stopStory();
+ if(typeof qz!=='undefined'&&qz.on){qzReset(null);qzUI();}
+ caseUrl(null);$('storyCap').textContent='';
+});
 // the menu follows the story: blank once the case ends or is stopped
 setInterval(()=>{const id=story?.case||'';if(caseSel.value!==id&&document.activeElement!==caseSel)caseSel.value=id;},500);
 {const id=new URLSearchParams(location.search).get('case');if(id&&CASES[id])startCase(id);}
