@@ -139,14 +139,14 @@ function advPopup(anchor,items,cur,fn){const S=aq('advS').getBoundingClientRect(
  const f=aq('advPop').querySelector('button.on')||aq('advPop').querySelector('button');if(f)f.focus();}
 function advView(){const ch=ADV.view==='chart';aq('advChart').hidden=!ch;aq('advHdr').hidden=ch;ADV.chartKey=null;if(ch)advChart(true);advChrome();ADV.full=true;}
 function advCvClick(e){const R_=ADV.review;if(!R_)return;const c=aq('advCv'),r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*1246,D=ADV.d;if(!D)return;
- R_.t=Math.max(ADV.t0,Math.min(R_.now,D.tL+(x-ADV_X)/ADV_PX*D.win));ADV.full=true;advNumerics();advReviewTip();}
+ R_.t=Math.max(ADV.t0,Math.min(R_.now,D.tL+(x-ADV_X)/ADV_PX*D.win));ADV.full=true;advNumerics();advReviewTip();if(typeof psdDraw==='function')psdDraw();}
 // the three hard keys on the case: function (the main menu, like the hamburger), home (closes every window and menu), power (inert)
 function advHardKey(e){const b=e.target.closest('[data-hk]');if(!b)return;const k=b.dataset.hk;if(ADV.boot)return;
  if(k==='fn'){advCloseTransient();if(ADV.dlg&&ADV.dlg.name!=='sensor'){advCloseDlg();}ADV.menu?advCloseMenu():advOpenMenu();}
  else if(k==='home'){advCloseTransient();if(ADV.dlg&&ADV.dlg.name!=='sensor')advCloseDlg();if(ADV.menu)advCloseMenu();}}
 function advKey(e){if(!ADV.built||mon.skin!=='advance')return;
  if(e.key==='Escape'){if(ADV.pop){advCloseTransient();return;}if(ADV.ctl||ADV.list){advCloseTransient();return;}if(ADV.dlg&&ADV.dlg.name!=='sensor'){advCloseDlg();e.preventDefault();return;}if(ADV.menu){advCloseMenu();e.preventDefault();return;}}
- if(ADV.review&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!ADV.dlg&&!ADV.menu){const R_=ADV.review,D=ADV.d,st=D.win/ADV_PX*6;R_.t=Math.max(ADV.t0,Math.min(R_.now,(R_.t==null?R_.now:R_.t)+(e.key==='ArrowLeft'?-st:st)));ADV.full=true;advNumerics();advReviewTip();e.preventDefault();}}
+ if(ADV.review&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!ADV.dlg&&!ADV.menu){const R_=ADV.review,D=ADV.d;if(!D)return;const st=D.win/ADV_PX*6;R_.t=Math.max(ADV.t0,Math.min(R_.now,(R_.t==null?R_.now:R_.t)+(e.key==='ArrowLeft'?-st:st)));ADV.full=true;advNumerics();advReviewTip();if(typeof psdDraw==='function')psdDraw();e.preventDefault();}}
 function advReviewTip(){const R_=ADV.review,w=aq('advWm');if(!R_||R_.t==null||ADV.view!=='graphs'){w.innerHTML='';return;}const D=ADV.d;if(!D)return;const x=Math.max(350,Math.min(680,advXt(D,R_.t)));
  w.innerHTML=`<div class="tip" style="left:calc(${x}*var(--u));top:calc(64*var(--u))" aria-live="polite">${advClockS(R_.t,true)}</div>`
   +[[1090,180],[1090,350],[1090,540],[1090,660]].map(([px,py])=>`<span class="wm" style="left:calc(${px}*var(--u));top:calc(${py}*var(--u));transform:rotate(-30deg)">CASE REVIEW MODE</span>`).join('');}

@@ -63,7 +63,8 @@ try {
     await page.waitForFunction((f0) => Number(document.getElementById('psdPanel').dataset.frames) >= f0 + 2, beforeSnap.frames, { timeout: 6000 });
 
     // Induce propofol GA and advance simulation to verify live canvas updates + SEF95/MF marker consistency
-    await page.evaluate(() => {
+    const gaStartT = await page.evaluate(() => {
+      const tStart = simT;
       depth = 0.57;
       $('depth').value = 57;
       applyTarget();
@@ -73,6 +74,7 @@ try {
       simT += 90;
       paused = true;
       dirty = true;
+      return tStart;
     });
     await raf(page);
 
@@ -118,6 +120,121 @@ try {
     await page.click('#psdModeSeg [data-psd-mode="psd"]');
     await raf(page);
     assert.equal(await page.locator('#psdPanel').getAttribute('data-mode'), 'psd');
+
+    // Paused BIS Advance case review: mouse click and keyboard scrubbing refresh both PSD and CSA plots & markers
+    await page.evaluate(() => {
+      paused = true;
+      ADV.disc = true;
+      ADV.alarmDirty = true;
+      advInval();
+    });
+    await raf(page);
+    await page.click('#aMenu');
+    await page.click('[data-a="m_review"]');
+    await page.click('[data-a="rvopen"]');
+    await raf(page);
+
+    const readReviewState = () => page.evaluate(() => {
+      const p = document.getElementById('psdPanel');
+      const v = advSideVals('L');
+      return {
+        paused,
+        dirty,
+        mode: p.dataset.mode,
+        frames: Number(p.dataset.frames),
+        img: document.getElementById('cPsd').toDataURL(),
+        reviewT: ADV.review ? ADV.review.t : null,
+        epochSef: v ? v.sef : null,
+        epochMf: v ? v.mf : null,
+        psdSef: parseFloat(p.dataset.sef),
+        psdMf: parseFloat(p.dataset.mf),
+        sefTxt: document.getElementById('psdSefVal').textContent,
+        mfTxt: document.getElementById('psdMfVal').textContent,
+        advSef: parseInt(document.getElementById('aSefL').textContent, 10),
+        advMf: parseInt(document.getElementById('aMfL').textContent, 10),
+        bands: document.getElementById('psdBands').textContent,
+      };
+    });
+
+    const clickReviewTime = async (targetT) => {
+      const pt = await page.evaluate((t) => {
+        const r = document.getElementById('advCv').getBoundingClientRect();
+        const vx = ADV_X + ((t - ADV.d.tL) / ADV.d.win) * ADV_PX;
+        return {
+          x: r.left + (vx / 1246) * r.width,
+          y: r.top + (220 / 779) * r.height,
+        };
+      }, targetT);
+      await page.mouse.click(pt.x, pt.y);
+      await raf(page);
+    };
+
+    const assertReviewSync = (st, label) => {
+      assert.equal(st.paused, true, `${label}: simulator remains paused`);
+      assert.equal(st.dirty, false, `${label}: dirty flag stays false (no live tick)`);
+      assert.ok(Math.abs(st.psdSef - st.epochSef) < 0.05, `${label}: panel SEF95 (${st.psdSef}) matches selected epoch (${st.epochSef})`);
+      assert.ok(Math.abs(st.psdMf - st.epochMf) < 0.05, `${label}: panel MF (${st.psdMf}) matches selected epoch (${st.epochMf})`);
+      assert.equal(Math.round(st.psdSef), st.advSef, `${label}: panel SEF95 matches BIS Advance bezel #aSefL`);
+      assert.equal(Math.round(st.psdMf), st.advMf, `${label}: panel MF matches BIS Advance bezel #aMfL`);
+      assert.equal(st.sefTxt, st.epochSef.toFixed(1) + ' Hz', `${label}: #psdSefVal matches epoch SEF95`);
+      assert.equal(st.mfTxt, st.epochMf.toFixed(1) + ' Hz', `${label}: #psdMfVal matches epoch MF`);
+    };
+
+    const awakeReviewT = gaStartT - 60;
+    const gaReviewT = gaStartT + 70;
+    const nearTransitionT = gaStartT + 10;
+
+    for (const mode of ['psd', 'csa']) {
+      await page.click(`#psdModeSeg [data-psd-mode="${mode}"]`);
+      await raf(page);
+
+      // Mouse scrub to awake epoch
+      await clickReviewTime(awakeReviewT);
+      const awakeSt = await readReviewState();
+      assert.equal(awakeSt.mode, mode);
+      assertReviewSync(awakeSt, `paused review ${mode} mouse->awake`);
+
+      // Mouse scrub to propofol GA epoch
+      await clickReviewTime(gaReviewT);
+      const gaSt = await readReviewState();
+      assertReviewSync(gaSt, `paused review ${mode} mouse->GA`);
+      assert.ok(gaSt.frames > awakeSt.frames, `paused review ${mode} mouse scrub refreshed canvas`);
+      assert.notEqual(gaSt.img, awakeSt.img, `paused review ${mode} mouse scrub redrew canvas bitmap`);
+      assert.ok(gaSt.psdSef < awakeSt.psdSef - 5, `paused review ${mode} mouse scrub SEF95 dropped (${awakeSt.psdSef} -> ${gaSt.psdSef})`);
+
+      // Keyboard scrub (ArrowLeft across GA -> awake transition, then ArrowRight back into GA)
+      await clickReviewTime(nearTransitionT);
+      const beforeLeft = await readReviewState();
+      assertReviewSync(beforeLeft, `paused review ${mode} pre-ArrowLeft`);
+      for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
+      await raf(page);
+      const afterLeft = await readReviewState();
+      assertReviewSync(afterLeft, `paused review ${mode} ArrowLeft->awake`);
+      assert.ok(afterLeft.reviewT < beforeLeft.reviewT - 10, `paused review ${mode} ArrowLeft moved cursor earlier`);
+      assert.ok(afterLeft.frames >= beforeLeft.frames + 8, `paused review ${mode} ArrowLeft refreshed canvas on each press`);
+      assert.notEqual(afterLeft.img, beforeLeft.img, `paused review ${mode} ArrowLeft redrew canvas bitmap`);
+      assert.ok(afterLeft.psdSef > beforeLeft.psdSef + 5, `paused review ${mode} ArrowLeft SEF95 rose into awake (${beforeLeft.psdSef} -> ${afterLeft.psdSef})`);
+
+      for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight');
+      await raf(page);
+      const afterRight = await readReviewState();
+      assertReviewSync(afterRight, `paused review ${mode} ArrowRight->GA`);
+      assert.ok(afterRight.reviewT > afterLeft.reviewT + 10, `paused review ${mode} ArrowRight moved cursor later`);
+      assert.ok(afterRight.frames >= afterLeft.frames + 8, `paused review ${mode} ArrowRight refreshed canvas on each press`);
+      assert.notEqual(afterRight.img, afterLeft.img, `paused review ${mode} ArrowRight redrew canvas bitmap`);
+      assert.ok(afterRight.psdSef < afterLeft.psdSef - 5, `paused review ${mode} ArrowRight SEF95 dropped back into GA (${afterLeft.psdSef} -> ${afterRight.psdSef})`);
+    }
+
+    // Exit case review and restore live sensor state
+    await page.click('#aExitRv');
+    await page.evaluate(() => {
+      ADV.disc = false;
+      ADV.alarmDirty = true;
+      advInval();
+    });
+    await page.click('#psdModeSeg [data-psd-mode="psd"]');
+    await raf(page);
+    assert.equal(await page.evaluate(() => !!ADV.review), false, 'exited BIS Advance case review');
 
     // Bilateral mode on BIS Advance: panel and bezel stay synchronized in both directions
     await page.click('#channelChoice [data-ch="4"]');
