@@ -89,6 +89,48 @@ try{
    return [document.documentElement.scrollWidth-innerWidth,monitor.scrollWidth-monitor.clientWidth];
   }),[0,0],`${label}: zero horizontal overflow in the page and monitor`);
   assert.ok(await page.locator('#wsStrip').isHidden(),`${label}: workshop strip hidden in focus mode`);
+  assert.ok(await page.locator('#learningButton').isHidden(),`${label}: learning button stays hidden in focus mode`);
+  const checkChannelContrast=async tag=>{
+   const c=await page.evaluate(()=>{
+    const rgba=s=>(s.match(/[\d.]+/g)||[]).map(Number);
+    const lum=([r,g,b])=>[r,g,b].map(v=>{v/=255;return v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4;})
+     .reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0);
+    const ratio=(fg,bg)=>{const [l1,l2]=[lum(fg),lum(bg)].sort((x,y)=>y-x);return (l1+0.05)/(l2+0.05);};
+    const trackBg=rgba(getComputedStyle(document.querySelector('#channelChoice')).backgroundColor);
+    const measure=sel=>{
+     const el=document.querySelector(sel),cs=getComputedStyle(el),fg=rgba(cs.color),bg=rgba(cs.backgroundColor);
+     const effBg=bg.length===4&&bg[3]===0?trackBg:bg;
+     return {color:cs.color,bg:cs.backgroundColor,contrast:ratio(fg,effBg)};
+    };
+    return {active:measure('#channelChoice button[aria-pressed="true"]'),inactive:measure('#channelChoice button[aria-pressed="false"]')};
+   });
+   assert.ok(c.active.contrast>=4.5,`${label} (${tag}): active #channelChoice contrast >= 4.5 (${JSON.stringify(c.active)})`);
+   assert.ok(c.inactive.contrast>=4.5,`${label} (${tag}): inactive #channelChoice contrast >= 4.5 (${JSON.stringify(c.inactive)})`);
+  };
+  await checkChannelContrast('unilateral');
+  await page.locator('#channelChoice [data-ch="4"]').tap();await frame(page);
+  await checkChannelContrast('bilateral');
+  await page.locator('#channelChoice [data-ch="2"]').tap();await frame(page);
+  const dockCheck=await page.evaluate(()=>{
+   const panel=document.querySelector('#monitor .panel'),pr=panel.getBoundingClientRect();
+   const ids=['#pause','#timeScrub','#speedSeg','#induceBtn','#wakeBtn'];
+   return {
+    panel:{top:pr.top,bottom:pr.bottom,left:pr.left,right:pr.right,scrollTop:panel.scrollTop},
+    items:ids.map(sel=>{
+     const el=document.querySelector(sel),r=el.getBoundingClientRect();
+     const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+     return {sel,top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height,hittable:!!hit&&(el===hit||el.contains(hit))};
+    }),
+   };
+  });
+  assert.equal(dockCheck.panel.scrollTop,0,`${label}: dock starts at top`);
+  for(const item of dockCheck.items){
+   assert.ok(item.w>0&&item.h>0,`${label}: ${item.sel} rendered`);
+   assert.ok(item.top>=dockCheck.panel.top-1&&item.top>=0,`${label}: ${item.sel} not clipped at top (${JSON.stringify({item,panel:dockCheck.panel})})`);
+   assert.ok(item.left>=0&&item.right<=width+1,`${label}: ${item.sel} fits horizontally`);
+   assert.ok(item.bottom<=Math.min(height,dockCheck.panel.bottom)+1,`${label}: ${item.sel} visible inside dock/viewport`);
+   assert.ok(item.hittable,`${label}: ${item.sel} is directly hittable (not clipped or covered)`);
+  }
   await fullScreen.tap();
   await page.waitForFunction(()=>!workspace.classList.contains('presenting'));
   assert.ok(await page.locator('#wsStrip').isVisible(),`${label}: workshop strip restored after exiting`);

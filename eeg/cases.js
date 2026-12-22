@@ -98,7 +98,7 @@ function startCase(id){const c=CASES[id];if(!c||TL.busy)return false;stopStory()
  nmReset();setNmb('off');if(typeof setAsym==='function')setAsym('');else mods.asym='';
  mods.elderly=!!c.elderly;mods.emg=mods.diathermy=mods.blink=mods.warmer=false;for(const [k,el] of SMODS)if($(el))$(el).checked=false;if($('mElder'))$('mElder').checked=mods.elderly;
  if(c.bi&&mon.skin==='advance'&&typeof ADV!=='undefined'&&ADV.ch!==4){const b=document.querySelector('#channelChoice [data-ch="4"]');if(b)b.click();}
- eng.stT=R.eng.stT=0;pumpStart();PUMP.opioid=false;PUMP.model=c.model;PUMP.pt=Object.assign({},c.pt);pumpModes();pumpUI();snapAll();
+ eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';pumpStart();PUMP.opioid=false;PUMP.model=c.model;PUMP.pt=Object.assign({},c.pt);pumpModes();pumpUI();snapAll();
  step(300*FS);stepR(300*FS);simT+=300;wsTrendStart();
  TL.snaps=[];TL.events=[];TL.key='';TL.t0=simT;TL.max=simT;tim.sup=tim.low=R.tim.sup=R.tim.low=0;PUMP.hist=[];
  story={t0:simT,i:-1,case:id,steps:c.steps};runStory();tlSnap();tlAfter();if(!window.speedPicked)setSpeed(5);if(paused)$('pause').click();
