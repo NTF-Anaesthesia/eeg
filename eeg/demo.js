@@ -98,7 +98,7 @@ function presentationUI(on){
 }
 $('fullScreen').addEventListener('click',async()=>{speedControl.open=false;if(workspace.classList.contains('presenting')){if(document.fullscreenElement)await document.exitFullscreen();presentationUI(false);}else{presentationUI(true);try{if(workspace.requestFullscreen)await workspace.requestFullscreen();}catch{}}});
 document.addEventListener('fullscreenchange',()=>presentationUI(document.fullscreenElement===workspace));
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.fullscreenElement&&!settings.open&&!learningSheet.open&&!e.defaultPrevented)presentationUI(false);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.fullscreenElement&&!settings.open&&!learningSheet.open&&!workspace.querySelector('dialog[open]')&&!e.defaultPrevented)presentationUI(false);});
 
 // Explicit stage dimensions prevent inline-size-contained LCDs collapsing.
 let lastFittedSkin='',fitPending=false;

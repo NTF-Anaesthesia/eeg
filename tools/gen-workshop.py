@@ -54,7 +54,7 @@ stubs='''
 <footer class="ws-foot">Teaching simulation with synthetic EEG; the index is a model, not the monitor's algorithm. Not for clinical use or dosing.</footer>
 </div>
 '''
-scripts=['mt-screen.js','adv-screen.js','adv-draw.js','adv-live.js','adv-menu.js','adv-seed.js','sed-screen.js','sed-draw.js','sed-menu.js','pv-screen.js','app.js','teaching.js','timeline.js','demo.js?v=20261017-fit','pump.js','cases.js','workshop.js','quiz.js','psd-panel.js','ws-page.js']
+scripts=['mt-screen.js','adv-screen.js','adv-draw.js','adv-live.js','adv-menu.js','adv-seed.js','sed-screen.js','sed-draw.js','sed-menu.js','pv-screen.js','app.js','teaching.js','timeline.js','demo.js?v=20261017-fit','pump.js','cases.js','workshop.js','quiz.js','psd-panel.js','share-qr.js','ws-page.js','share.js']
 tail='\n'.join(f'<script src="../{s}"></script>' for s in scripts)+'\n</body>\n</html>\n'
 open('workshop/index.html','w').write(head+h+stubs+tail)
 # the service worker's SHELL: every file the page links (stylesheets, scripts, fonts it preloads or its CSS uses, the logo)
