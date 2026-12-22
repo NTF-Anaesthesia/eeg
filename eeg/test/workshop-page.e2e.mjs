@@ -90,6 +90,7 @@ try{
   }),[0,0],`${label}: zero horizontal overflow in the page and monitor`);
   assert.ok(await page.locator('#wsStrip').isHidden(),`${label}: workshop strip hidden in focus mode`);
   await fullScreen.tap();
+  await page.waitForFunction(()=>!workspace.classList.contains('presenting'));
   assert.ok(await page.locator('#wsStrip').isVisible(),`${label}: workshop strip restored after exiting`);
   await context.close();
  }
