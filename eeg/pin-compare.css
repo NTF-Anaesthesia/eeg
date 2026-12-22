@@ -16,22 +16,39 @@
   }
 }
 @media (min-width:651px) and (max-width:1279px){
-  .ws-page #monitor .demo-toolbar{
+  #monitor .demo-toolbar{
     gap:3px;
   }
-  .ws-page #monitor #settingsButton{
+  #monitor #settingsButton{
     margin-left:0;
   }
-  .ws-page #monitor #advanceChannels{
+  #monitor #advanceChannels{
     gap:6px;
     padding-inline:4px 8px;
   }
-  .ws-page #monitor #channelChoice button{
+  #monitor #channelChoice button{
     padding:8px 8px;
   }
-  .ws-page #monitor #psdToggle{
+  #monitor #psdToggle{
     padding:8px 8px;
     gap:4px;
+  }
+}
+@media (min-width:651px) and (max-width:740px){
+  #monitor #sensorLabel{
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip:rect(0 0 0 0);
+    clip-path:inset(50%);
+  }
+  #monitor #advanceChannels{
+    gap:0;
+    padding-inline:2px 6px;
+  }
+  #monitor #channelChoice button{
+    padding:8px 6px;
   }
 }
 
@@ -83,7 +100,7 @@
   background:rgba(255,255,255,.22);
   color:var(--accent-ink,#fff);
 }
-@media (max-width:1100px){
+@media (max-width:1279px){
   #monitor #pinEpochBtn .pin-btn-label,
   #monitor #pinTrayToggle .pin-toggle-label{
     position:absolute;
