@@ -65,6 +65,19 @@ body.ws-page{
 .ws-page .share-head h2{color:var(--n-navy);font-family:var(--n-font)}
 .ws-page .share-copy{background:var(--n-navy);border-color:var(--n-navy);font:700 16px/1 var(--n-font)}
 .ws-page .share-copy:hover{background:var(--n-navy-hover);border-color:var(--n-navy-hover)}
+.ws-page .shortcuts-dialog{border-radius:0;border-top:6px solid var(--n-navy)}
+.ws-page .shortcuts-head h2{color:var(--n-navy);font-family:var(--n-font)}
+.ws-page .shortcuts-row kbd{border-color:#7a8594;color:var(--n-navy)}
+/* Keep the workshop toolbar on one row with zero title wrap / monitor shift across 1101-1280px (landscape iPad / narrow desktop),
+   and zero horizontal overflow at 651-740px. */
+@media (min-width:651px) and (max-width:740px),(min-width:1101px) and (max-width:1280px){
+ .ws-page .demo-toolbar{gap:2px}
+ .ws-page #advanceChannels{gap:4px;padding-inline:0 6px}
+ .ws-page #settingsButton{margin-left:0}
+}
+@media (min-width:1101px) and (max-width:1280px){
+ .ws-page #monitor .monhead{gap:14px}
+}
 .ws-page #monitor.presenting .ws-strip{display:flex;margin:0;padding:0 0 6px}
 .ws-page #monitor.presenting .ws-banner{padding:8px 0 6px}
 .ws-page #monitor.presenting .ws-logo img{height:64px}

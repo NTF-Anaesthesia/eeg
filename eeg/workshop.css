@@ -148,3 +148,49 @@
  .share-qr-box{width:172px;padding:6px}
  .share-qr-note{font-size:12px}
 }
+/* presenter keyboard shortcuts trigger and help sheet */
+#monitor .shortcuts-btn{color:var(--muted-2,#6c675e)}
+#monitor .shortcuts-btn:hover,#monitor .shortcuts-btn[aria-expanded=true]{color:var(--accent)}
+.shortcuts-dialog{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;padding:18px 20px;border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;background:var(--paper,#fffdf8);color:var(--fg-2,#2d2b27);font:400 15px/1.4 var(--f-body);box-shadow:0 18px 48px rgba(20,24,32,.28);overflow:auto;overscroll-behavior:contain}
+.shortcuts-dialog::backdrop{background:rgba(15,23,42,.48)}
+.shortcuts-dialog:not([open]){display:none}
+.shortcuts-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+.shortcuts-head h2{margin:0;font:700 20px/1.2 var(--f-body);color:var(--accent)}
+.shortcuts-head h2:focus{outline:0}
+.shortcuts-close{flex:none;min-width:44px;min-height:44px}
+.shortcuts-body{display:grid;gap:12px}
+.shortcuts-list{margin:0;display:grid;gap:6px}
+.shortcuts-row{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:10px;padding:6px 8px;border-radius:5px;background:var(--card,#f6f4ee)}
+.shortcuts-row.is-locked{opacity:.68}
+.shortcuts-row dt{margin:0;display:flex;align-items:center}
+.shortcuts-row dd{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;color:var(--fg-2,#2d2b27);font:500 14px/1.35 var(--f-body)}
+.shortcuts-row kbd{display:inline-flex;align-items:center;justify-content:center;min-width:30px;padding:3px 8px;border:1px solid var(--control,var(--line));border-bottom-width:2px;border-radius:4px;background:var(--paper,#fff);color:var(--fg-2,#2d2b27);font:600 13px/1.2 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+.shortcuts-lock-tag{padding:2px 6px;border-radius:999px;background:var(--inset,#eef3f8);color:var(--muted-2,#5b6169);font:600 11px/1.2 var(--f-body);white-space:nowrap}
+.shortcuts-note{margin:0;font:400 13px/1.4 var(--f-body);color:var(--muted-2,#5b6169)}
+/* Keep / header & toolbar on a single row without wrapping at narrow desktop widths (651-1020px). */
+@media (min-width:651px) and (max-width:1020px){
+ body:not(.ws-page) #monitor .demo-toolbar{gap:2px}
+ body:not(.ws-page) #monitor #advanceChannels{gap:6px;padding-inline:2px 8px}
+ body:not(.ws-page) #monitor #psdToggle{gap:4px;padding:8px}
+ body:not(.ws-page) #monitor #settingsButton{margin-left:0}
+}
+@media (max-width:420px){
+ #monitor .demo-toolbar{column-gap:0}
+ #monitor #monitorChoice{padding-right:22px}
+}
+@media (max-width:659px){
+ .shortcuts-dialog{width:calc(100vw - 20px);padding:14px 16px}
+ .shortcuts-head{margin-bottom:10px}
+ .shortcuts-row{grid-template-columns:64px minmax(0,1fr);gap:8px;padding:6px}
+}
+@media (orientation:landscape) and (max-height:480px){
+ .shortcuts-dialog{width:min(520px,calc(100vw - 20px));max-height:calc(100dvh - 14px);padding:10px 14px}
+ .shortcuts-head{margin-bottom:6px}
+ .shortcuts-head h2{font-size:17px}
+ .shortcuts-body{gap:8px}
+ .shortcuts-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px}
+ .shortcuts-row{grid-template-columns:56px minmax(0,1fr);gap:6px;padding:4px 6px}
+ .shortcuts-row dd{font-size:13px;line-height:1.25}
+ .shortcuts-row kbd{min-width:24px;padding:2px 6px;font-size:12px}
+ .shortcuts-note{font-size:12px;line-height:1.3}
+}
