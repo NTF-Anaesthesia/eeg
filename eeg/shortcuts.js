@@ -6,8 +6,9 @@
   const MAIN_SPEEDS = [1, 2, 5, 10];
   const WORKSHOP_SPEEDS = [1, 3, 5, 10, 30, 60];
 
-  function matchShortcut(e) {
-    if (!e || e.defaultPrevented || e.repeat || e.isComposing || e.keyCode === 229) return null;
+  function matchShortcut(e, opts) {
+    const allowRepeat = !!(opts && opts.allowRepeat);
+    if (!e || e.defaultPrevented || (!allowRepeat && e.repeat) || e.isComposing || e.keyCode === 229) return null;
     if (e.ctrlKey || e.metaKey || e.altKey) return null;
     if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') return 'space';
     if (e.key === '?') return 'help';
@@ -246,13 +247,13 @@
   }
 
   document.addEventListener('keydown', e => {
-    const action = matchShortcut(e);
+    const action = matchShortcut(e, { allowRepeat: true });
     if (!action) return;
 
     if (isEditableElement(e.target) || isEditableElement(document.activeElement)) return;
 
     if (dialog.open) {
-      if (action === 'help') {
+      if (!e.repeat && action === 'help') {
         e.preventDefault();
         closeShortcuts();
       }
@@ -261,17 +262,19 @@
 
     if (isOtherModalOpen()) return;
 
-    if (action === 'help') {
-      e.preventDefault();
-      openShortcuts();
-      return;
-    }
-
     if (action === 'space') {
       const pauseBtn = document.getElementById('pause');
       if (!pauseBtn || pauseBtn.disabled) return;
       e.preventDefault();
-      pauseBtn.click();
+      if (!e.repeat) pauseBtn.click();
+      return;
+    }
+
+    if (e.repeat) return;
+
+    if (action === 'help') {
+      e.preventDefault();
+      openShortcuts();
       return;
     }
 

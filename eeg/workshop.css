@@ -167,6 +167,13 @@
 .shortcuts-row kbd{display:inline-flex;align-items:center;justify-content:center;min-width:30px;padding:3px 8px;border:1px solid var(--control,var(--line));border-bottom-width:2px;border-radius:4px;background:var(--paper,#fff);color:var(--fg-2,#2d2b27);font:600 13px/1.2 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 .shortcuts-lock-tag{padding:2px 6px;border-radius:999px;background:var(--inset,#eef3f8);color:var(--muted-2,#5b6169);font:600 11px/1.2 var(--f-body);white-space:nowrap}
 .shortcuts-note{margin:0;font:400 13px/1.4 var(--f-body);color:var(--muted-2,#5b6169)}
+/* Keep / header & toolbar on a single row without wrapping at narrow desktop widths (651-1020px). */
+@media (min-width:651px) and (max-width:1020px){
+ body:not(.ws-page) #monitor .demo-toolbar{gap:2px}
+ body:not(.ws-page) #monitor #advanceChannels{gap:6px;padding-inline:2px 8px}
+ body:not(.ws-page) #monitor #psdToggle{gap:4px;padding:8px}
+ body:not(.ws-page) #monitor #settingsButton{margin-left:0}
+}
 @media (max-width:420px){
  #monitor .demo-toolbar{column-gap:0}
  #monitor #monitorChoice{padding-right:22px}

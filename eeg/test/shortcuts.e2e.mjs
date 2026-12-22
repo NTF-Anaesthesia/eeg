@@ -66,6 +66,55 @@ try {
     await page.keyboard.press('Space');
     assert.equal(await page.evaluate(() => paused), false, 'main: Space resumes');
 
+    // Held Space (auto-repeat) must toggle play/pause ONCE, never scroll the page, and never click a focused button on release
+    await page.setViewportSize({ width: 1366, height: 700 });
+    await frame(page);
+    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+    const pBeforeHold = await page.evaluate(() => paused);
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+    await frame(page);
+    assert.deepEqual(
+      await page.evaluate(() => ({ paused, scrollY: window.scrollY })),
+      { paused: !pBeforeHold, scrollY: 0 },
+      'main: held Space with no focus toggles once without scrolling'
+    );
+
+    await page.locator('#pause').focus();
+    const scrollAfterPauseFocus = await page.evaluate(() => window.scrollY);
+    const pBeforePauseHold = await page.evaluate(() => paused);
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+    await frame(page);
+    assert.deepEqual(
+      await page.evaluate(() => ({ paused, scrollY: window.scrollY })),
+      { paused: !pBeforePauseHold, scrollY: scrollAfterPauseFocus },
+      'main: held Space on focused #pause toggles once without release-click or scrolling'
+    );
+
+    await page.locator('#settingsButton').focus();
+    const scrollAfterSettingsFocus = await page.evaluate(() => window.scrollY);
+    const pBeforeSettingsHold = await page.evaluate(() => paused);
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+    await frame(page);
+    assert.deepEqual(
+      await page.evaluate(() => ({ paused, settingsOpen: document.getElementById('simSettings').open, scrollY: window.scrollY })),
+      { paused: !pBeforeSettingsHold, settingsOpen: false, scrollY: scrollAfterSettingsFocus },
+      'main: held Space on focused #settingsButton toggles pause once without opening Settings or scrolling'
+    );
+
+    await page.evaluate(() => { if (paused) document.getElementById('pause').click(); document.activeElement?.blur(); window.scrollTo(0, 0); });
+    await page.setViewportSize({ width: 1366, height: 1024 });
+    await frame(page);
+
     // B toggles blind -> reveal -> mask on /
     assert.deepEqual(await page.evaluate(() => ({ on: blind.on, reveal: blind.reveal, masked: masked() })), { on: false, reveal: false, masked: false });
     await page.keyboard.press('b');
@@ -237,6 +286,37 @@ try {
     }
     assert.deepEqual(wsCycle, [3, 5, 10, 30, 60, 1], 'workshop: S cycles 1 -> 3 -> 5 -> 10 -> 30 -> 60 -> 1');
 
+    // Held Space on /workshop/ with no focus and with focused #revealBtn (short viewport so page is scrollable)
+    await page.setViewportSize({ width: 1366, height: 700 });
+    await frame(page);
+    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); if (paused) document.getElementById('pause').click(); });
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+    await frame(page);
+    assert.deepEqual(
+      await page.evaluate(() => ({ paused, scrollY: window.scrollY })),
+      { paused: true, scrollY: 0 },
+      'workshop: held Space with no focus toggles once without scrolling'
+    );
+
+    await page.locator('#revealBtn').focus();
+    const wsScrollAfterFocus = await page.evaluate(() => window.scrollY);
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+    await frame(page);
+    assert.deepEqual(
+      await page.evaluate(() => ({ paused, masked: masked(), scrollY: window.scrollY })),
+      { paused: false, masked: true, scrollY: wsScrollAfterFocus },
+      'workshop: held Space on focused #revealBtn toggles pause once without unmasking BIS or scrolling'
+    );
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await frame(page);
+
     // Escape scoping in focus mode on /workshop/
     await page.evaluate(() => presentationUI(true));
     assert.equal(await page.evaluate(() => workspace.classList.contains('presenting')), true);
@@ -319,26 +399,62 @@ try {
     await ctx.close();
   }
 
-  // 4. Single-row toolbar preservation across desktop & landscape iPad (1112-1210px)
-  for (const [label, base] of [['main', BASE_MAIN], ['workshop', BASE_WS]]) {
-    for (const [w, h, touch] of [[1112, 820, false], [1133, 820, false], [1180, 820, false], [1180, 820, true], [1210, 820, false], [1366, 1024, false], [1920, 1080, false]]) {
+  // 4. Single-row header & toolbar preservation across desktop, narrow desktop (935-980px on /), and landscape iPad (1112-1210px)
+  const mainHeaderWidths = [
+    [935, 820, false, true],
+    [950, 820, false, true],
+    [980, 820, false, true],
+    [1112, 820, false, true],
+    [1133, 820, false, true],
+    [1180, 820, false, true],
+    [1180, 820, true, true],
+    [1210, 820, false, true],
+    [1366, 1024, false, true],
+    [1920, 1080, false, true],
+  ];
+  const wsHeaderWidths = [
+    [1112, 820, false, false],
+    [1133, 820, false, false],
+    [1170, 820, false, true],
+    [1180, 820, false, false],
+    [1180, 820, true, true],
+    [1185, 820, false, true],
+    [1190, 820, false, true],
+    [1195, 820, false, true],
+    [1200, 820, false, true],
+    [1210, 820, false, true],
+    [1225, 820, false, true],
+    [1366, 1024, false, true],
+    [1920, 1080, false, true],
+  ];
+  for (const [label, base, cases] of [['main', BASE_MAIN, mainHeaderWidths], ['workshop', BASE_WS, wsHeaderWidths]]) {
+    for (const [w, h, touch, singleRowHead] of cases) {
       const { ctx, page } = await openPage(base, w, h, touch);
       const geom = await page.evaluate(() => {
+        const mh = document.querySelector('#monitor .monhead');
         const tb = document.querySelector('#monitor .demo-toolbar');
+        const sc = document.querySelector('#monitor .screens');
+        const mr = mh.getBoundingClientRect();
         const tr = tb.getBoundingClientRect();
+        const sr = sc.getBoundingClientRect();
         const items = [...tb.children].filter(el => el.getClientRects().length && el.getBoundingClientRect().width > 2);
         const tops = items.map(el => el.getBoundingClientRect().top);
         const bottoms = items.map(el => el.getBoundingClientRect().bottom);
         const minTop = Math.min(...tops);
         const maxBottom = Math.max(...bottoms);
         return {
+          mhH: Math.round(mr.height),
           tbH: Math.round(tr.height),
           spanH: Math.round(maxBottom - minTop),
+          scTop: +sr.top.toFixed(1),
           overflow: document.documentElement.scrollWidth - innerWidth,
           btnVisible: document.getElementById('shortcutsBtn').getBoundingClientRect().width >= 44,
         };
       });
       assert.ok(geom.tbH <= 54 && geom.spanH <= 54, `${label} ${w}x${h}${touch ? ' touch' : ''}: toolbar stays on 1 row (tbH=${geom.tbH}, spanH=${geom.spanH})`);
+      if (singleRowHead) {
+        assert.ok(geom.mhH <= 54, `${label} ${w}x${h}${touch ? ' touch' : ''}: .monhead stays on 1 row without shifting .screens (mhH=${geom.mhH}, scTop=${geom.scTop})`);
+      }
       assert.ok(geom.overflow <= 1, `${label} ${w}x${h}: zero horizontal overflow (${geom.overflow})`);
       assert.equal(geom.btnVisible, true, `${label} ${w}x${h}: ? button visible and >=44px`);
       await ctx.close();

@@ -31,6 +31,14 @@ test('matchShortcut ignores Ctrl/Cmd/Alt modifiers, repeats, IME composition, an
     assert.equal(shortcuts.matchShortcut({ key: '?', shiftKey: true, [mod]: true }), null, `ignores ${mod}+?`);
   }
   assert.equal(shortcuts.matchShortcut({ key: 'b', repeat: true }), null);
+  assert.equal(shortcuts.matchShortcut({ code: 'Space', key: ' ', repeat: true }), null);
+  assert.equal(shortcuts.matchShortcut({ code: 'Space', key: ' ', repeat: true }, { allowRepeat: true }), 'space');
+  assert.equal(shortcuts.matchShortcut({ key: 'b', repeat: true }, { allowRepeat: true }), 'blind');
+  for (const mod of ['ctrlKey', 'metaKey', 'altKey']) {
+    assert.equal(shortcuts.matchShortcut({ code: 'Space', key: ' ', repeat: true, [mod]: true }, { allowRepeat: true }), null, `ignores ${mod}+repeat Space`);
+  }
+  assert.equal(shortcuts.matchShortcut({ code: 'Space', key: ' ', repeat: true, defaultPrevented: true }, { allowRepeat: true }), null);
+  assert.equal(shortcuts.matchShortcut({ code: 'Space', key: ' ', repeat: true, isComposing: true }, { allowRepeat: true }), null);
   assert.equal(shortcuts.matchShortcut({ key: 'b', isComposing: true }), null);
   assert.equal(shortcuts.matchShortcut({ key: 'b', keyCode: 229 }), null);
   assert.equal(shortcuts.matchShortcut({ key: 'b', defaultPrevented: true }), null);
