@@ -8,7 +8,7 @@ const page=await browser.newPage({viewport:{width:1280,height:860}});const error
 const BASE=`http://localhost:${process.env.PORT||8080}/eeg/`;
 const ready=()=>page.waitForFunction(()=>typeof TL!=='undefined'&&TL.t0!==null&&COLS.length>10);
 const frame=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-const run=secs=>page.evaluate(s=>{tlRun(s);dirty=true;},secs);
+const run=secs=>page.evaluate(s=>{tlRun(s);dirty=true;if(typeof pumpRead==='function')pumpRead();},secs);
 const st=()=>page.evaluate(()=>({on:PUMP.on,ce:pumpCe(),cp:pumpCp(),r:PUMP.r,mg:PUMP.mg,mix:Object.assign({},mix),deL:eng.de.propofol,deR:R.eng.de.propofol,bis:COLS.at(-1).bis,drug,mode}));
 try{
  await page.goto(BASE);await ready();
@@ -78,6 +78,7 @@ try{
  assert.ok(await page.evaluate(()=>PUMP.hist.some(h=>h.t>TL.t0&&h.ce>0)), 'induction records concentration samples');
  await page.evaluate(()=>tlJump(TL.t0));await page.waitForFunction(()=>!TL.busy);
  assert.ok(await page.evaluate(()=>PUMP.hist.every(h=>h.t<=simT)), 'rewind removes future pump samples');
+ assert.equal(await page.evaluate(()=>PUMP.on), true, 'workshop rewind to start keeps the TCI pump active');
  const rewound=await page.evaluate(()=>({time:simT,count:PUMP.hist.length}));
  await run(30);
  assert.ok(await page.evaluate(({time,count})=>PUMP.hist.length>count&&PUMP.hist.at(-1).t>time,rewound), 'pump records new samples after rewind');
