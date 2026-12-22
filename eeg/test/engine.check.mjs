@@ -248,11 +248,39 @@ chk('Stimulus at 0.57, delta arousal', 'BIS change (falls)', sd.bis - q57.bis, -
   chk('N2O transition vs sevo 0.55', 'slow-delta 0.5-4 Hz dB rise', n2o.band(0.5, 4) - s55.band(0.5, 4), 3, 12);
   chk('N2O transition vs sevo 0.55', 'high-freq 20-29.5 Hz dB rise', n2o.band(20, 29.5) - s55.band(20, 29.5), 6, 20);
   chk('N2O transition vs sevo 0.55', 'alpha 8-12 Hz dB drop', n2o.band(8, 12) - s55.band(8, 12), -12, -2);
+  // Teaching-strip N2O transition sequence: baseline (0-20 s) -> onset/peak (20-75 s on) -> recovery (75-150 s off)
+  { const bandOf = (cols, lo, hi) => {
+      const meanP = Array.from({ length: 60 }, (_, k) => cols.reduce((a, c) => a + 10 ** (c.db[k] / 10), 0) / cols.length);
+      let s = 0; for (let k = Math.round(lo / 0.5); k <= Math.round(hi / 0.5); k++) s += meanP[k]; return 10 * Math.log10(s);
+    };
+    const baseC = [], peakC = [], recC = [];
+    for (let r = 0; r < 4; r++) {
+      seed = BASE + 7919 * r; const S = load(); S.eng.setTarget('sevo', 0.55, S.mods); S.eng.snap();
+      S.step(20 * FS_); baseC.push(...S.COLS.slice(-18));
+      S.mods.n2oTrans = true; S.step(55 * FS_);
+      S.mods.n2oTrans = false; S.step(75 * FS_);
+      peakC.push(...S.COLS.slice(60, 82)); recC.push(...S.COLS.slice(125, 148));
+    }
+    chk('N2O teaching strip (peak vs base)', 'slow-delta 0.5-4 Hz dB rise', bandOf(peakC, 0.5, 4) - bandOf(baseC, 0.5, 4), 3, 12);
+    chk('N2O teaching strip (peak vs base)', 'high-freq 20-29.5 Hz dB rise', bandOf(peakC, 20, 29.5) - bandOf(baseC, 20, 29.5), 6, 20);
+    chk('N2O teaching strip (peak vs base)', 'alpha 8-12 Hz dB drop', bandOf(peakC, 8, 12) - bandOf(baseC, 8, 12), -12, -2);
+    chk('N2O teaching strip (recov vs peak)', 'slow-delta 0.5-4 Hz dB fall', bandOf(recC, 0.5, 4) - bandOf(peakC, 0.5, 4), -12, -3);
+    chk('N2O teaching strip (recov vs peak)', 'high-freq 20-29.5 Hz dB fall', bandOf(recC, 20, 29.5) - bandOf(peakC, 20, 29.5), -20, -6);
+    chk('N2O teaching strip (recov vs peak)', 'alpha 8-12 Hz dB recovery', bandOf(recC, 8, 12) - bandOf(peakC, 8, 12), 2, 12);
+    chk('N2O teaching strip (recov vs base)', 'slow-delta 0.5-4 Hz dB diff', bandOf(recC, 0.5, 4) - bandOf(baseC, 0.5, 4), -2, 2);
+  }
   const hypo = run('propofol', 0.57, { hypothermia: true }, 120, null, 4);
   chk('Hypothermia vs propofol 0.57', 'BIS drop', hypo.bis - p57.bis, -30, -8);
   chk('Hypothermia vs propofol 0.57', 'SEF95 drop Hz', hypo.sef - p57.sef, -8, -1.5);
   chk('Hypothermia vs propofol 0.57', 'alpha peak shift Hz', hypo.peak(6, 13) - p57.peak(6, 13), -3.5, -1);
   chk('Hypothermia vs propofol 0.57', 'SR rises (%)', hypo.sr - p57.sr, 5, 70);
+  // Hypothermia must preserve established isoelectric suppression at maximum propofol depth
+  { const S = load();
+    chk('Hypothermia at propofol 1.0', 'target bs preserved (>= 0.99)', S.target('propofol', 1, { hypothermia: true }).bs, 0.99, 1);
+    const isoHypo = run('propofol', 1, { hypothermia: true }, 120);
+    chk('Hypothermia at propofol 1.0', 'SR stays isoelectric', isoHypo.sr, 99.5, 100);
+    chk('Hypothermia at propofol 1.0', 'message "Isoelectric EEG Detected"', isoHypo.msg && isoHypo.msg[1] === 'Isoelectric EEG Detected' ? 1 : 0, 1, 1);
+  }
   const p95 = run('propofol', 0.95, {}, 120, null, 2), ecg95 = run('propofol', 0.95, { ecg: true }, 120, null, 2);
   chk('ECG bleed-through (prop 0.95)', 'SQI stays high', ecg95.sqi, 90, 100);
   chk('ECG bleed-through (prop 0.95)', 'falsely lowers SR (%)', ecg95.sr - p95.sr, -80, -10);

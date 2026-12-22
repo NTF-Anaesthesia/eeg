@@ -75,7 +75,10 @@ try {
   await page.click('#stateN2o');
   assert.equal(await page.getAttribute('#stateN2o', 'aria-pressed'), 'true');
   assert.match(await page.textContent('#clinicalStateBadge'), /N₂O transition/);
-  assert.match(await page.textContent('#rText'), /N₂O transition/);
+  const n2oDesc = await page.textContent('#rText');
+  assert.match(n2oDesc, /N₂O transition/);
+  assert.match(n2oDesc, /transient/i, 'N2O observation distinguishes transient clinical pattern');
+  assert.match(n2oDesc, /until switched off/i, 'N2O observation explains simulator held-until-off timing');
   const n2oRes = await page.evaluate(() => {
     tlRun(60);
     const c = HIST.slice(-20);
@@ -98,6 +101,15 @@ try {
   });
   assert.ok(hypoRes.bis < baseGA.bis - 6, `Hypothermia lowers BIS (${baseGA.bis.toFixed(1)} -> ${hypoRes.bis.toFixed(1)})`);
   assert.ok(hypoRes.sr > baseGA.sr + 3, `Hypothermia increases SR (${baseGA.sr.toFixed(1)} -> ${hypoRes.sr.toFixed(1)})`);
+
+  // Hypothermia at maximum propofol depth must preserve established isoelectric suppression (not lower bs to 0.88)
+  const isoHypoRes = await page.evaluate(() => {
+    depth = 1; $('depth').value = 100; applyTarget(); snapAll(); tlRun(120);
+    return { tgtBs: target('propofol', 1, mods).bs, engBs: eng.p.bs, sr: HIST.at(-1).bsr };
+  });
+  assert.ok(isoHypoRes.tgtBs >= 0.99, `Hypothermia preserves max-depth suppression target (got ${isoHypoRes.tgtBs})`);
+  assert.ok(isoHypoRes.engBs > 0.97, `Hypothermia keeps engine above 0.97 isoelectric threshold (got ${isoHypoRes.engBs})`);
+  assert.ok(isoHypoRes.sr >= 99, `Hypothermia preserves isoelectric SR at max propofol depth (got ${isoHypoRes.sr}%)`);
   await page.click('#stateHypo');
 
   // ECG bleed-through
@@ -154,6 +166,30 @@ try {
   await frame(page);
   assert.equal(await page.evaluate(() => qa.winStart), 142, 'Next strip resets preview to final 8 s');
   assert.ok(await page.evaluate(() => qa.cols.raw && qa.cols.raw.length === 150 * FS), 'Next strip keeps full synchronized raw EEG');
+
+  // Verify Name that DSA N2O teaching strip shows baseline -> onset/peak -> recovery (not flat post-ramp)
+  const n2oStrip = await page.evaluate(() => {
+    const entry = LIB.find(x => x.id === 'n2otrans');
+    const cols = simStrip(entry.drug, entry.d, entry.m, 150, 'full', entry.events);
+    const band = (a, b, lo, hi) => {
+      const sl = cols.slice(a, b);
+      let s = 0; for (let k = lo; k <= hi; k++) s += sl.reduce((acc, c) => acc + 10 ** (c.db[k] / 10), 0) / sl.length;
+      return 10 * Math.log10(s);
+    };
+    return {
+      txt: entry.txt,
+      baseSlow: band(0, 18, 1, 8), peakSlow: band(60, 82, 1, 8), recSlow: band(125, 148, 1, 8),
+      baseHi: band(0, 18, 40, 59), peakHi: band(60, 82, 40, 59), recHi: band(125, 148, 40, 59),
+      baseAlpha: band(0, 18, 16, 24), peakAlpha: band(60, 82, 16, 24), recAlpha: band(125, 148, 16, 24)
+    };
+  });
+  assert.match(n2oStrip.txt, /transient/i, 'N2O teaching strip note distinguishes transient clinical pattern');
+  assert.ok(n2oStrip.peakSlow > n2oStrip.baseSlow + 2.5, `N2O strip shows slow-delta onset (${n2oStrip.baseSlow.toFixed(1)} -> ${n2oStrip.peakSlow.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.peakHi > n2oStrip.baseHi + 5, `N2O strip shows beta/gamma onset (${n2oStrip.baseHi.toFixed(1)} -> ${n2oStrip.peakHi.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.peakAlpha < n2oStrip.baseAlpha - 2, `N2O strip shows alpha attenuation (${n2oStrip.baseAlpha.toFixed(1)} -> ${n2oStrip.peakAlpha.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.recSlow < n2oStrip.peakSlow - 2.5, `N2O strip shows slow-delta recovery (${n2oStrip.peakSlow.toFixed(1)} -> ${n2oStrip.recSlow.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.recHi < n2oStrip.peakHi - 5, `N2O strip shows beta/gamma recovery (${n2oStrip.peakHi.toFixed(1)} -> ${n2oStrip.recHi.toFixed(1)} dB)`);
+  assert.ok(n2oStrip.recAlpha > n2oStrip.peakAlpha + 2, `N2O strip shows alpha recovery (${n2oStrip.peakAlpha.toFixed(1)} -> ${n2oStrip.recAlpha.toFixed(1)} dB)`);
   await page.close();
 
   // 4. Workshop page: age coupling + collapsible states + quiz locking + responsive overflow check
@@ -170,6 +206,59 @@ try {
     assert.equal(await p.evaluate(() => mods.ecg), true, `${w}x${h}: workshop ECG state toggles`);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${w}x${h}: zero horizontal overflow`);
     await p.close();
+  }
+
+  // 4b. Fresh workshop rewind to 0:00 keeps TCI pump coupled to EEG engine
+  {
+    const wp = await browser.newPage({ viewport: { width: 1180, height: 820 } });
+    wp.on('pageerror', e => errors.push('ws-rewind: ' + e.message));
+    await wp.goto(BASE + 'workshop/');
+    await ready(wp);
+    const snap0 = await wp.evaluate(() => ({
+      pumpOn: !!TL.snaps[0]?.pump?.on,
+      uiMode: TL.snaps[0]?.ui?.mode,
+      uiDrug: TL.snaps[0]?.ui?.drug,
+      engDrug: TL.snaps[0]?.L?.eng?.drug,
+      engDeType: typeof TL.snaps[0]?.L?.eng?.de
+    }));
+    assert.deepEqual(snap0, { pumpOn: true, uiMode: 'mix', uiDrug: 'mix', engDrug: 'mix', engDeType: 'object' }, 'initial workshop snapshot captures pump + mix engine');
+
+    await wp.evaluate(() => { paused = true; tlRun(65); });
+    await wp.evaluate(() => tlJump(TL.t0));
+    await wp.waitForFunction(() => !TL.busy, null, { timeout: 60000 });
+    await wp.locator('#pAge').fill('78');
+    await wp.locator('#pAge').dispatchEvent('change');
+    await wp.locator('#pTgt').fill('4');
+    await wp.locator('#pTgt').dispatchEvent('input');
+    const afterRewind = await wp.evaluate(() => {
+      paused = true;
+      tlRun(240);
+      return {
+        pumpOn: PUMP.on,
+        ce: pumpCe(),
+        age: mods.age,
+        drug,
+        mode,
+        engDrug: eng.drug,
+        engDIsMix: eng.d === mix,
+        rEngDIsMix: R.eng.d === mix,
+        engPropDe: typeof eng.de === 'object' ? eng.de.propofol : null,
+        rEngPropDe: typeof R.eng.de === 'object' ? R.eng.de.propofol : null,
+        bis: HIST.at(-1).bis
+      };
+    });
+    assert.equal(afterRewind.pumpOn, true, 'pump stays on after rewind to 0:00');
+    assert.equal(afterRewind.age, 78, 'age updates after rewind to 0:00');
+    assert.equal(afterRewind.mode, 'mix', 'mode stays mix after rewind to 0:00');
+    assert.equal(afterRewind.drug, 'mix', 'drug stays mix after rewind to 0:00');
+    assert.equal(afterRewind.engDrug, 'mix', 'EEG engine stays in mix mode after rewind to 0:00');
+    assert.equal(afterRewind.engDIsMix, true, 'left engine target stays bound to mix after rewind');
+    assert.equal(afterRewind.rEngDIsMix, true, 'right engine target stays bound to mix after rewind');
+    assert.ok(afterRewind.ce > 3.5, `pump reaches target Ce after rewind (got ${afterRewind.ce.toFixed(2)})`);
+    assert.ok(afterRewind.engPropDe > 3.5, `left EEG engine receives pump propofol Ce after rewind (got ${afterRewind.engPropDe})`);
+    assert.ok(afterRewind.rEngPropDe > 3.5, `right EEG engine receives pump propofol Ce after rewind (got ${afterRewind.rEngPropDe})`);
+    assert.ok(afterRewind.bis < 65, `EEG BIS responds to propofol Ce 4 after rewind (got ${afterRewind.bis.toFixed(1)})`);
+    await wp.close();
   }
 
   // Quiz mode on workshop hides/locks clinical states

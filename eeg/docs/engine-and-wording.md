@@ -23,10 +23,13 @@ Part of the BIS to DSA / processed EEG notes. Index: [../NOTES.md](../NOTES.md).
   patient's age input couples smoothly into the same phenotype above age 45 (0 at age ≤ 45 so baseline age 40–45 is
   unchanged, ramping to full older-brain scaling and +18% propofol depth sensitivity by age 80).
 - Selectable clinical states and artefacts (22 Dec 2026):
-  - **N₂O transition** (`mods.n2oTrans`; Pavone 2016): early high-frequency beta/gamma surge (~25–35 Hz) with alpha
-    attenuation, followed by a paradoxical large slow-delta (0.5–4 Hz) shift.
+  - **N₂O transition** (`mods.n2oTrans`; Pavone 2016, PMID 26118489): clinically, switching from volatile anaesthesia to
+    high-concentration N₂O produces a transient (typically minutes-long) large-amplitude slow-delta oscillation with
+    weakened alpha and elevated beta/gamma. In the live simulator, onset is compressed (0–6 s beta/gamma + alpha drop,
+    10–35 s slow-delta surge) and held at full strength until toggled off for teaching; the 2½-minute Pattern Library
+    and Name that DSA strip compresses baseline, onset, peak, and recovery (`at: 20 s` on, `at: 75 s` off).
   - **Hypothermia** (`mods.hypothermia`; Mathew 2001): progressive EEG slowing (alpha peak shifts lower, fast power falls)
-    and burst-suppression tendency at routine anaesthetic doses.
+    and burst-suppression tendency at routine anaesthetic doses (without lowering existing deeper/isoelectric suppression).
   - **ECG bleed-through** (`mods.ecg`; Hemmerling & Fortier 2002): periodic cardiac-rate QRS complexes (~72 bpm, ~58 µV,
     synchronized across hemispheres) on the raw EEG without tripping gross artefact rejection (SQI stays high), which can
     falsely lower SR during suppression.

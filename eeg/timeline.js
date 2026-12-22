@@ -50,6 +50,7 @@ T=Math.round(T);const lo=TL.snaps.length?TL.snaps[0].t:simT;T=Math.max(lo,T);if(
  if(T<simT){let i=TL.snaps.length-1;while(i>0&&TL.snaps[i].t>T-20)i--;const s=TL.snaps[i];
   stopStory();tlSetUi(s.ui);
   tlSetChan(s.L,mods);swapCh();try{tlSetChan(s.R,modsR);}finally{swapCh();}
+  if(drug==='mix'){eng.d=depth;R.eng.d=depth;}
   simT=s.t; // pumpLoad trims concentration history at the restored time
   if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{if(typeof PUMP!=='undefined')PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);pumpOff();}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
   TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);$('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)

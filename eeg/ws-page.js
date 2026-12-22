@@ -11,8 +11,8 @@ document.querySelectorAll('#channelChoice button').forEach(b=>b.addEventListener
 // the case caption sits in the control dock here (the main page's notes column is not used)
 panel.querySelector('.story').append($('storyCap'));
 // the pump is this page's drug source: on from the start (a case sets its own patient)
-if(!PUMP.on)pumpStart();
-if(typeof TL!=='undefined'&&TL.snaps.length===1&&!TL.snaps[0].pump&&typeof pumpSave==='function')TL.snaps[0].pump=pumpSave();
+if(!PUMP.on){pumpStart();
+ if(typeof TL!=='undefined'&&typeof tlSnap==='function'){TL.snaps=[];TL.events=[];TL.key='';TL.t0=simT;TL.max=simT;tlSnap();tlAfter();}}
 // the NTF Anaesthesia logo heads the workshop banner (links back to the site)
 {const b=$('wsBanner');if(b){const a=document.createElement('a');a.className='ws-logo';a.href='https://anantf.com/';a.setAttribute('aria-label','NTF Anaesthesia home');
  a.innerHTML='<img src="../assets/ana-ntf-logo.svg?v=clean" alt="NTF Anaesthesia" width="229" height="120">';b.prepend(a);

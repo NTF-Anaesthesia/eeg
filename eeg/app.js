@@ -93,7 +93,7 @@ function target(drug,d,mods){mods=mods||{};
  // Hypothermia (Mathew 2001): progressive slowing (alpha/theta/beta shift lower, fast power falls) and burst suppression tendency
  const hk=mods._hypoK??(mods.hypothermia?1:0);
  if(hk>0){p.alpha*=Math.pow(0.32,hk);p.alphaF-=2.2*hk;p.thetaF-=1.0*hk;p.beta*=Math.pow(0.25,hk);p.betaF-=3*hk;p.gamma*=Math.pow(0.2,hk);
-  p.slow*=1+0.45*hk;p.delta*=1+0.35*hk;const dh=p.dH??(typeof d==='number'?d:0);p.bs=Math.min(0.88,p.bs+0.48*hk*cl((dh-0.1)/0.35));}
+  p.slow*=1+0.45*hk;p.delta*=1+0.35*hk;const dh=p.dH??(typeof d==='number'?d:0);p.bs=Math.max(p.bs,Math.min(0.88,p.bs+0.48*hk*cl((dh-0.1)/0.35)));}
  // muscle relaxant: no facial EMG, and the muscle share of the awake fast activity goes too (stage 1, at once)
  // the fast-power cut scales with how light the patient is (lt): under GA only the EMG goes
  const nk=mods.nmbK??(mods.nmb?1:0);if(nk>0){const lt=cl((0.45-(p.dH??d))/0.3)*nk;p.emg*=1-nk;p.gamma*=1-0.95*lt;p.beta*=1-0.75*lt;}
@@ -582,7 +582,7 @@ function describe(){const d=typeof eng.de==='number'?eng.de:0;let n,t;
  const af=ageFactor(mods);
  if(mods.elderly&&drug!=='ketamine')t+=' Older patient: lower EEG power, particularly weaker and slower alpha, makes the DSA dimmer. A weak alpha band alone does not establish light anaesthesia. Index behaviour varies; assess the raw EEG and suppression alongside drug effect and clinical context.';
  else if(af>=0.2&&Number.isFinite(mods.age)&&drug!=='ketamine')t+=` Patient age ${mods.age}: coupled older-brain phenotype with attenuated, slightly slower alpha and greater depth sensitivity. Assess the raw EEG and suppression alongside drug delivery and clinical context.`;
- if(mods.n2oTrans)t+=' N₂O transition: high-concentration nitrous oxide or volatile-to-N₂O transition can produce elevated beta/gamma activity alongside a paradoxical large-amplitude slow-delta oscillation (Pavone 2016). BIS may mislead; correlate with drug delivery and clinical signs.';
+ if(mods.n2oTrans)t+=' N₂O transition: clinically, switching from volatile anaesthesia to high-concentration nitrous oxide causes a transient (typically minutes-long) large-amplitude slow-delta oscillation with weakened alpha and elevated beta/gamma (Pavone 2016). In this simulator, onset is compressed to under a minute and held at full strength until switched off for teaching. BIS may mislead; correlate with drug delivery and clinical signs.';
  if(mods.hypothermia)t+=' Hypothermia: progressive cooling slows frontal EEG frequencies, weakens alpha and promotes burst suppression at routine anaesthetic concentrations (Mathew 2001). Check core temperature when slowing or suppression is unexplained.';
  if(mods.ecg)t+=' ECG bleed-through: periodic QRS spikes (~72 bpm) appear on the raw EEG without tripping gross artefact rejection (SQI stays high). In low-voltage or suppressed states, QRS complexes can falsely lower SR and elevate BIS; inspect the raw waveform.';
  if(mods.diathermy)t+=' Diathermy: electrical interference creates bright broadband stripes and reduces signal quality. In this simulator the index holds or disappears as SQI deteriorates; rejection thresholds differ between devices.';
@@ -884,10 +884,12 @@ function exUI(){const s=curStep();document.querySelectorAll('#steps button').for
  if($('exCap')._s!==s){$('exCap')._s=s;$('exCap').textContent=STEPS[s].cap;}}
 
 // ===== offline strips for library and quiz =====
-function simStrip(drug,d,m,seconds,keepRaw){const e=new Engine();e.setTarget(drug,d,Object.assign({},m));e.snap();const buf=[];const cols=[];
+function simStrip(drug,d,m,seconds,keepRaw,events){const e=new Engine(),ms=Object.assign({},m);e.setTarget(drug,d,ms);e.snap();const buf=[];const cols=[];
  const fullRaw=keepRaw==='full'?new Float32Array(seconds*FS):null,tailRaw=keepRaw==='full'?null:new Float32Array(8*FS),tailStart=(seconds-6)*FS;
- let n=0;
- for(let s=0;s<(seconds+2)*FS;s++){const v=e.sample();buf.push(v);if(buf.length>NWIN)buf.shift();n++;
+ let n=0,ei=0;
+ for(let s=0;s<(seconds+2)*FS;s++){
+  if(events){const t=s/FS-2;while(ei<events.length&&t>=events[ei].at){Object.assign(ms,events[ei].m);e.setTarget(drug,d,ms);ei++;}}
+  const v=e.sample();buf.push(v);if(buf.length>NWIN)buf.shift();n++;
   if(s>=2*FS){const idx=s-2*FS;if(fullRaw)fullRaw[idx]=v;else if(s>=tailStart&&idx-(seconds-8)*FS>=0)tailRaw[idx-(seconds-8)*FS]=v;}
   if(n%HOP===0&&buf.length===NWIN&&s>2*FS){const {P}=spectrum(buf);const f=features(P,buf);cols.push({db:Array.from({length:NB},(_,k)=>10*Math.log10(P[k]+1e-4)),sef:f.suppressed?null:f.sef});}}
  cols.raw=fullRaw||tailRaw;cols.seconds=seconds;return cols;}
@@ -909,16 +911,16 @@ const LIB=[
  {id:'propket',name:'Propofol + ketamine',drug:'mix',d:{propofol:3.5,ketamine:0.4},m:{},bis:'55–70',txt:'The propofol slow band is there, but the alpha band fades and fast power fills in above 20 Hz. BIS can rise without emergence.'},
  {id:'sevon2o',name:'Sevoflurane + N₂O',drug:'mix',d:{sevo:0.8,n2o:0.6},m:{},bis:'50–60',txt:'Sevoflurane bands with extra fast power from nitrous oxide. BIS may not fully reflect the added anaesthetic effect.'},
  {id:'emg',name:'EMG artefact',drug:'propofol',d:0.55,m:{emg:true},bis:'falsely 65–85',txt:'Broad power climbing into the high frequencies over a normal GA pattern. Check the EMG bar.'},
- {id:'n2otrans',name:'N₂O transition',drug:'sevo',d:0.55,m:{n2oTrans:true},bis:'variable',txt:'High-frequency beta/gamma activity alongside a paradoxical large slow-delta surge and weaker alpha during high-concentration nitrous oxide transition.'},
+ {id:'n2otrans',name:'N₂O transition',drug:'sevo',d:0.55,m:{},events:[{at:20,m:{n2oTrans:true}},{at:75,m:{n2oTrans:false}}],bis:'variable',txt:'Baseline sevoflurane, then early beta/gamma activity with alpha loss followed by a paradoxical slow-delta surge and recovery. Clinically this slow-delta oscillation is transient over several minutes (Pavone 2016); this 2½-minute strip compresses onset and recovery for teaching.'},
  {id:'hypo',name:'Hypothermia',drug:'propofol',d:0.57,m:{hypothermia:true},bis:'20–38, SR rising',txt:'Progressive EEG slowing with downward-shifted alpha and emerging burst-suppression gaps at a routine anaesthetic dose. Check core temperature.'},
  {id:'ecg',name:'ECG bleed-through',drug:'propofol',d:0.88,m:{ecg:true},bis:'falsely higher',txt:'Periodic QRS spikes on the raw EEG during a low-voltage or suppressed state. SQI can stay high while SR reads falsely low; inspect the raw waveform.'}];
 function buildLib(){const el=$('lib');el.innerHTML=LIB.map(x=>`<article class="card"><canvas id="lib-${x.id}" height="110" aria-label="DSA strip: ${x.name}"></canvas><div class="meta"><h3>${x.name}</h3><span class="bis">Model BIS ${x.bis}</span></div><p>${x.txt}</p></article>`).join('');
- let i=0;const next=()=>{if(i>=LIB.length)return;const x=LIB[i++];x.cols=simStrip(x.drug,x.d,x.m,150);drawStrip($('lib-'+x.id),x.cols);setTimeout(next,0);};next();}
+ let i=0;const next=()=>{if(i>=LIB.length)return;const x=LIB[i++];x.cols=simStrip(x.drug,x.d,x.m,150,null,x.events);drawStrip($('lib-'+x.id),x.cols);setTimeout(next,0);};next();}
 
 // quiz
 let qa=null,score=0,tries=0;
 function newQ(){const QZ=LIB.filter(x=>x.quiz!==false),ans=QZ[Math.floor(Math.random()*QZ.length)];const others=QZ.filter(x=>x!==ans).sort(()=>Math.random()-.5).slice(0,3);
- const opts=[ans,...others].sort(()=>Math.random()-.5);qa={ans,done:false,cols:simStrip(ans.drug,ans.d,ans.m,150,'full'),winStart:142};drawStrip($('cQuiz'),qa.cols);if(typeof syncQuizRawPreview==='function')syncQuizRawPreview(qa);$('fb').textContent='';
+ const opts=[ans,...others].sort(()=>Math.random()-.5);qa={ans,done:false,cols:simStrip(ans.drug,ans.d,ans.m,150,'full',ans.events),winStart:142};drawStrip($('cQuiz'),qa.cols);if(typeof syncQuizRawPreview==='function')syncQuizRawPreview(qa);$('fb').textContent='';
  $('opts').innerHTML=opts.map(o=>`<button data-id="${o.id}">${o.name}</button>`).join('');
  document.querySelectorAll('#opts button').forEach(b=>b.onclick=()=>{if(qa.done)return;qa.done=true;tries++;const ok=b.dataset.id===ans.id;if(ok)score++;
   document.querySelectorAll('#opts button').forEach(x=>{if(x.dataset.id===ans.id)x.classList.add('right');else if(x===b)x.classList.add('wrong');});
