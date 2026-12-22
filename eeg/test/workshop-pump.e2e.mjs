@@ -25,6 +25,7 @@ try{
  assert.ok(Math.abs(s.mix.propofol-s.ce)<1e-9,'and the mix target');
  await run(300);s=await st();assert.ok(Math.abs(s.ce-4)<0.05,'Ce reaches the target: '+s.ce);assert.ok(s.r>0&&s.r<40,'maintenance rate well below the 133 mg/min maximum: '+s.r);
  assert.ok(s.bis>25&&s.bis<60,'BIS falls into the anaesthetic range at Ce 4: '+s.bis);
+ await page.waitForFunction(()=>/Ce 4\.0 µg\/ml/.test($('pRead').textContent));
  assert.match(await page.textContent('#pRead'),/Ce 4\.0 µg\/ml/,'readout shows Ce');
  const bisProp=s.bis;
  // ketamine on top: faster activity, BIS higher at the same propofol Ce

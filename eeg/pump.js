@@ -115,8 +115,10 @@ function pumpApply(){if(!PUMP.on)return;const ce=pumpCe();
  for(const e of [eng,R.eng])if(e.de&&typeof e.de==='object'){e.de.propofol=mix.propofol;e.de.ketamine=mix.ketamine;e.de.dex=mix.dex;}}
 // advance the pump by dt sim seconds: a new rate every update interval, exact PK in between
 function pumpStep(dt){if(!PUMP.on)return;let left=dt;
- if(PUMP.next&&simT>=PUMP.next.at){const n=PUMP.next;PUMP.next=null;PUMP.target=n.target;PUMP.acc=0;pumpUI();
-  if(n.cap&&$('storyCap').textContent===n.was)$('storyCap').textContent=n.cap;}
+ if(PUMP.next&&simT>=PUMP.next.at){let cap=null,was=null;
+  while(PUMP.next&&simT>=PUMP.next.at){const n=PUMP.next;PUMP.next=n.next||null;PUMP.target=n.target;PUMP.acc=0;
+   if(n.cap&&($('storyCap').textContent===n.was||was&&n.was===was)){cap=n.cap;was=n.cap;}}
+  pumpUI();if(cap)$('storyCap').textContent=cap;}
  while(left>1e-9){if(PUMP.acc<=1e-9){const tg=PUMP.target,rMax=TCI_SET.maxMlH*TCI_SET.conc/60;
    const d=tciRate(PUMP.mode,PUMP.m,PUMP.s,tg,TCI_SET.updateSec/60,rMax,PUMP.mode==='Ce'?TCI_SET.cpMaxRatio*tg:undefined);PUMP.r=d.r;PUMP.kind=d.kind;PUMP.acc=TCI_SET.updateSec;}
   const h=Math.min(left,PUMP.acc);PUMP.s=tciStep(PUMP.m,PUMP.s,PUMP.r,h/60);PUMP.mg+=PUMP.r*h/60;PUMP.acc-=h;left-=h;}
@@ -125,8 +127,9 @@ function pumpStep(dt){if(!PUMP.on)return;let left=dt;
  pumpApply();}
 // timeline save points (timeline.js): the whole pump, so going back restores the infusion too
 const kdxSave=L=>Object.assign({},L,{s:L.s.slice(),m:null});
-function pumpSave(){return {on:PUMP.on,model:PUMP.model,mode:PUMP.mode,pt:Object.assign({},PUMP.pt),target:PUMP.target,sevoEt:PUMP.sevoEt,remi:PUMP.remi,opioid:PUMP.opioid,next:PUMP.next&&Object.assign({},PUMP.next),s:PUMP.s.slice(),r:PUMP.r,kind:PUMP.kind,acc:PUMP.acc,mg:PUMP.mg,k:kdxSave(PUMP.k),x:kdxSave(PUMP.x)};}
-function pumpLoad(x){if(!x)return;Object.assign(PUMP,x,{opioid:x.opioid??PUMP_OPIOID,next:x.next?Object.assign({},x.next):null,pt:Object.assign({},x.pt),s:x.s.slice(),k:kdxSave(x.k||kdxLine()),x:kdxSave(x.x||kdxLine())});PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);pumpModes();pumpApply();pumpUI();}
+const nextSave=n=>n?Object.assign({},n,{next:nextSave(n.next)}):null;
+function pumpSave(){return {on:PUMP.on,model:PUMP.model,mode:PUMP.mode,pt:Object.assign({},PUMP.pt),target:PUMP.target,sevoEt:PUMP.sevoEt,remi:PUMP.remi,opioid:PUMP.opioid,next:nextSave(PUMP.next),s:PUMP.s.slice(),r:PUMP.r,kind:PUMP.kind,acc:PUMP.acc,mg:PUMP.mg,k:kdxSave(PUMP.k),x:kdxSave(PUMP.x)};}
+function pumpLoad(x){if(!x)return;Object.assign(PUMP,x,{opioid:x.opioid??PUMP_OPIOID,next:nextSave(x.next),pt:Object.assign({},x.pt),s:x.s.slice(),k:kdxSave(x.k||kdxLine()),x:kdxSave(x.x||kdxLine())});PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);pumpModes();pumpApply();pumpUI();}
 const pumpKey=()=>[PUMP.model,PUMP.mode,PUMP.target,PUMP.sevoEt,PUMP.remi,PUMP.opioid,PUMP.k.inf,PUMP.k.n,PUMP.x.inf,PUMP.x.n].join('|');
 
 // ----- panel -----

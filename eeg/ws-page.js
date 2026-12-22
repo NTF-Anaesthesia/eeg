@@ -35,6 +35,7 @@ const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAt
   stim:'Laryngoscopy / noxious stimulus: faster activity (around 18 Hz) and facial EMG rise at the same hypnotic level (about 100 s). An opioid blunts this response.',
   bolus:'Burst-suppression bolus: deep hypnotic target to demonstrate bursts alternating with flat EEG intervals.',
   emg:'EMG artefact on: high-frequency muscle activity raises the EMG indicator and can push BIS higher without lighter anaesthesia.',
+  emgNmb:'EMG artefact enabled, but neuromuscular block is active: paralysis suppresses facial muscle activity until block wears off or is reversed.',
   dia:'Diathermy interference on: broadband electrical bursts degrade signal quality (SQI) and can hold or blank the index.'};
  const drawer=document.createElement('details');drawer.className='ws-events';drawer.id='wsEvents';drawer.dataset.locked='off';
  drawer.innerHTML='<summary id="wsEventsSummary"><span class="ws-events-title">Events &amp; artefacts</span><span class="ws-events-status" id="wsEventsStatus"></span></summary>'+
@@ -72,24 +73,35 @@ const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAt
  evBolus.addEventListener('click',()=>{if(evBolus.disabled||wsEventsLocked()||TL.busy)return;
   wsWake=false;
   if(PUMP.on&&PUMP.next&&PUMP.next.ev==='bsBolus'){
-   const back=PUMP.next.target;pumpSet({target:back});
-   setCap(`Burst-suppression bolus stopped: propofol target returned to ${pf(back)} µg/ml.`);
+   let back=PUMP.next.target,pending=PUMP.next.next||null;
+   while(pending&&simT>=pending.at){back=pending.target;pending=pending.next||null;}
+   pumpSet({target:back});
+   if(pending){
+    const stopCap=`Burst-suppression bolus stopped: propofol target returned to ${pf(back)} µg/ml (scheduled step to ${pf(pending.target)} µg/ml preserved).`;
+    pending.was=stopCap;PUMP.next=pending;setCap(stopCap);
+   }else setCap(`Burst-suppression bolus stopped: propofol target returned to ${pf(back)} µg/ml.`);
   }else{
    if(story?.case&&typeof caseUrl==='function')caseUrl(null);stopStory();
    if(PUMP.on){
-    const back=PUMP.target>=6.5?3.5:PUMP.target,peak=PUMP.mode==='Cp'?8:(PUMP.target>=6.5?8:7);
-    const was=`Burst-suppression bolus: propofol target raised to ${pf(peak)} µg/ml for 2 min, then back to ${pf(back)} µg/ml. Watch SR rise and bursts alternate with flat EEG.`;
-    const after=`Bolus complete: propofol target returned to ${pf(back)} µg/ml. Watch burst suppression clear as Ce falls.`;
-    pumpSet({target:peak});PUMP.next={at:simT+120,target:back,ev:'bsBolus',was,cap:after};setCap(was);
+    const prevNext=PUMP.next?(typeof nextSave==='function'?nextSave(PUMP.next):Object.assign({},PUMP.next)):null;
+    const back=PUMP.target,peak=PUMP.mode==='Cp'?8:(back>=6.5?8:7),at=simT+120;
+    let endTarget=back,remNext=prevNext;
+    while(remNext&&remNext.at<=at){endTarget=remNext.target;remNext=remNext.next||null;}
+    const action=peak>back?`raised to ${pf(peak)} µg/ml`:`held at ${pf(peak)} µg/ml`;
+    const preserved=remNext?` (scheduled step to ${pf(remNext.target)} µg/ml preserved)`:'';
+    const was=`Burst-suppression bolus: propofol target ${action} for 2 min, then back to ${pf(endTarget)} µg/ml${preserved}. Watch SR rise and bursts alternate with flat EEG.`;
+    const after=`Bolus complete: propofol target returned to ${pf(endTarget)} µg/ml${preserved}. Watch burst suppression clear as Ce falls.`;
+    if(prevNext)prevNext.was=after;
+    pumpSet({target:peak});PUMP.next={at,target:back,ev:'bsBolus',was,cap:after,next:prevNext};setCap(was);
    }else{depth=0.95;$('depth').value=95;applyTarget();setCap(WS_EV_CAP.bolus);}
    if(paused)$('pause').click();
   }
   dirty=true;wsEventsSync();});
  evEmg.addEventListener('click',()=>{if(evEmg.disabled||wsEventsLocked()||TL.busy)return;
   mods.emg=!mods.emg;if($('mEmg'))$('mEmg').checked=mods.emg;
-  if(mods.emg&&mods.nmbMode==='on')setNmb('off');
   applyTarget();if(mods.emg&&paused)$('pause').click();
-  if(mods.emg)setCap(WS_EV_CAP.emg);else clrCap(WS_EV_CAP.emg);
+  if(mods.emg)setCap(mods.nmbMode==='on'||mods.nmb?WS_EV_CAP.emgNmb:WS_EV_CAP.emg);
+  else{clrCap(WS_EV_CAP.emg);clrCap(WS_EV_CAP.emgNmb);}
   dirty=true;wsEventsSync();});
  evDia.addEventListener('click',()=>{if(evDia.disabled||wsEventsLocked()||TL.busy)return;
   mods.diathermy=!mods.diathermy;if($('mDia'))$('mDia').checked=mods.diathermy;

@@ -125,6 +125,73 @@ try {
     assert.equal(await page.evaluate(() => PUMP.target), 3.5, 'bolus automatically returns target to prior 3.5');
     await page.waitForFunction(() => $('wsEvBolus').getAttribute('aria-pressed') === 'false');
 
+    // 1e. Burst suppression preserves Induce's pending maintenance transition (timeout, early cancel, and overlapping window)
+    await page.locator('#induceBtn').click();
+    assert.equal(await page.evaluate(() => PUMP.target), 6, 'Induce sets target to 6');
+    assert.equal(await page.evaluate(() => PUMP.next?.target), 3.5, 'Induce schedules maintenance step to 3.5');
+    await page.locator('#wsEvBolus').click();
+    assert.equal(await page.evaluate(() => PUMP.target), 7, 'bolus during Induce steps target to 7');
+    await page.evaluate(() => { paused = true; tlRun(180); dirty = true; });
+    assert.deepEqual(
+      await page.evaluate(() => ({ target: PUMP.target, next: PUMP.next })),
+      { target: 3.5, next: null },
+      'Induce maintenance step to 3.5 still fires after burst-suppression bolus completes'
+    );
+
+    // Early cancel of burst suppression during Induce preserves the scheduled maintenance step
+    await page.locator('#induceBtn').click();
+    await page.locator('#wsEvBolus').click();
+    await page.evaluate(() => { paused = true; tlRun(60); dirty = true; });
+    await page.locator('#wsEvBolus').click();
+    assert.equal(await page.evaluate(() => PUMP.target), 6, 'early cancel returns to Induce target 6');
+    assert.equal(await page.evaluate(() => PUMP.next?.target), 3.5, 'early cancel preserves pending maintenance step to 3.5');
+    await page.evaluate(() => { paused = true; tlRun(120); dirty = true; });
+    assert.deepEqual(
+      await page.evaluate(() => ({ target: PUMP.target, next: PUMP.next })),
+      { target: 3.5, next: null },
+      'preserved maintenance step fires after early cancel'
+    );
+
+    // Burst suppression triggered late in Induce (Induce timeout falls inside bolus window)
+    await page.locator('#induceBtn').click();
+    await page.evaluate(() => { paused = true; tlRun(60); dirty = true; });
+    await page.locator('#wsEvBolus').click();
+    await page.evaluate(() => { paused = true; tlRun(125); dirty = true; });
+    assert.deepEqual(
+      await page.evaluate(() => ({ target: PUMP.target, next: PUMP.next })),
+      { target: 3.5, next: null },
+      'overlapping bolus timeout settles at Induce maintenance target 3.5'
+    );
+
+    // 1f. Burst suppression restores actual prior targets >= 6.5 on both cancellation and timeout
+    for (const startTgt of [7, 6.5]) {
+      await page.locator('#pTgt').fill(String(startTgt));
+      assert.equal(await page.evaluate(() => PUMP.target), startTgt, `manual target set to ${startTgt}`);
+      // Cancellation
+      await page.locator('#wsEvBolus').click();
+      assert.equal(await page.evaluate(() => PUMP.target), 8, `bolus from ${startTgt} raises target to 8`);
+      await page.locator('#wsEvBolus').click();
+      assert.equal(await page.evaluate(() => PUMP.target), startTgt, `stopping bolus restores prior target ${startTgt}`);
+      assert.equal(await page.evaluate(() => PUMP.next), null, 'no leftover scheduled transition after cancel');
+      // Timeout
+      await page.locator('#wsEvBolus').click();
+      assert.equal(await page.evaluate(() => PUMP.target), 8, `second bolus from ${startTgt} raises target to 8`);
+      await page.evaluate(() => { paused = true; tlRun(125); dirty = true; });
+      assert.equal(await page.evaluate(() => PUMP.target), startTgt, `bolus timeout restores prior target ${startTgt}`);
+      assert.equal(await page.evaluate(() => PUMP.next), null, 'no leftover scheduled transition after timeout');
+    }
+
+    // 1g. EMG artefact toggle keeps forced neuromuscular block (nmbMode='on') intact
+    await page.evaluate(() => { setNmb('on'); });
+    await page.locator('#wsEvEmg').click();
+    assert.equal(await page.evaluate(() => mods.emg), true, 'EMG toggle enables mods.emg');
+    assert.equal(await page.evaluate(() => mods.nmbMode), 'on', 'EMG toggle preserves forced neuromuscular block');
+    assert.match(await page.textContent('#storyCap'), /neuromuscular block/i, 'caption notes active neuromuscular block');
+    await page.locator('#wsEvEmg').click();
+    assert.equal(await page.evaluate(() => mods.emg), false, 'EMG toggle disables mods.emg');
+    assert.equal(await page.evaluate(() => mods.nmbMode), 'on', 'clearing EMG leaves forced neuromuscular block intact');
+    await page.evaluate(() => { setNmb('off'); });
+
     await ctx.close();
   }
 
