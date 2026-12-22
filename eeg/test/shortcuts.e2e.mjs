@@ -136,6 +136,7 @@ try {
     });
     for (const sel of ['#depth', '#monitorChoice', '#testShortcutTa', '#testShortcutCe']) {
       await page.locator(sel).focus();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), sel.slice(1), `main: ${sel} focused`);
       const snap = await page.evaluate(() => ({ paused, speed, masked: masked(), depth, open: document.getElementById('shortcutsDialog').open }));
       for (const key of ['Space', 'b', 'i', 'e', 's', '?']) {
         await page.keyboard.press(key);
@@ -197,6 +198,20 @@ try {
   {
     const { ctx, page } = await openPage(BASE_WS, 1180, 820, true);
 
+    // Input & select focus inside workshop controls (#pAge, #pTgt, #caseChoice) strictly ignores shortcuts
+    for (const [sel, id] of [['#pAge', 'pAge'], ['#pTgt', 'pTgt'], ['#caseChoice', 'caseChoice']]) {
+      await page.locator(sel).focus();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), id, `workshop: ${sel} focused`);
+      const wsSnap = await page.evaluate(() => ({ paused, speed, masked: masked(), target: PUMP.target, open: document.getElementById('shortcutsDialog').open }));
+      for (const key of ['Space', 'b', 'i', 'e', 's', '?']) await page.keyboard.press(key);
+      assert.deepEqual(
+        await page.evaluate(() => ({ paused, speed, masked: masked(), target: PUMP.target, open: document.getElementById('shortcutsDialog').open })),
+        wsSnap,
+        `workshop: shortcuts ignored when focus is inside ${sel}`
+      );
+    }
+    await page.evaluate(() => document.activeElement?.blur());
+
     // Default /workshop/ starts masked: B reveals BIS, B again masks BIS
     assert.equal(await page.evaluate(() => masked()), true, 'workshop: starts masked');
     await page.keyboard.press('b');
@@ -221,17 +236,6 @@ try {
       wsCycle.push(await page.evaluate(() => speed));
     }
     assert.deepEqual(wsCycle, [3, 5, 10, 30, 60, 1], 'workshop: S cycles 1 -> 3 -> 5 -> 10 -> 30 -> 60 -> 1');
-
-    // Input focus inside pump age number input ignores shortcuts
-    await page.locator('#pAge').focus();
-    const wsSnap = await page.evaluate(() => ({ paused, speed, masked: masked(), target: PUMP.target, open: document.getElementById('shortcutsDialog').open }));
-    for (const key of ['Space', 'b', 'i', 'e', 's', '?']) await page.keyboard.press(key);
-    assert.deepEqual(
-      await page.evaluate(() => ({ paused, speed, masked: masked(), target: PUMP.target, open: document.getElementById('shortcutsDialog').open })),
-      wsSnap,
-      'workshop: shortcuts ignored when focus is inside #pAge input'
-    );
-    await page.evaluate(() => document.activeElement?.blur());
 
     // Escape scoping in focus mode on /workshop/
     await page.evaluate(() => presentationUI(true));
