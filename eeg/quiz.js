@@ -32,7 +32,21 @@ if(WS_PAGE||wsParams.get('workshop')==='1'){const b=document.createElement('div'
  wsStrip.prepend(b);workspace.dataset.workshop='on';}
 // ----- the card -----
 const qCard=document.createElement('section');qCard.id='quizCard';qCard.className='quiz-card';qCard.hidden=true;
-qCard.setAttribute('role','dialog');qCard.setAttribute('aria-modal','false');qCard.setAttribute('aria-labelledby','quizTitle');workspace.append(qCard);
+qCard.setAttribute('role','dialog');qCard.setAttribute('aria-modal','false');qCard.setAttribute('aria-labelledby','quizTitle');
+if(WS_PAGE)workspace.append(qCard);
+else{
+ const notes=$('observationNotes'),sim=notes.parentElement;
+ notes.prepend(qCard);
+ // Mobile presentation moves the notes into the teaching sheet. Keep the quiz in the simulator.
+ new MutationObserver(()=>{
+  const dock=notes.parentElement===sim?notes:sim;
+  if(qCard.parentElement!==dock){
+   if(dock===notes)notes.prepend(qCard);
+   else sim.append(qCard);
+   if(!qCard.hidden)qzShow();
+  }
+ }).observe(sim,{childList:true});
+}
 const qHide=document.createElement('p');qHide.className='quiz-hidden';qHide.id='quizHidden';qHide.textContent='Drug details are hidden during the quiz.';$('pumpCtl').after(qHide);
 const qEsc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // in the quiz the case menu shows neutral names (Case A, B...) so it gives no drug away; the real names come back after Check
@@ -56,7 +70,8 @@ function qzUI(){quizBtn.setAttribute('aria-pressed',String(qz.on));workspace.dat
   history.replaceState(null,'',u);}catch(e){}
  qzLocks();}
 function qzReset(id){qz.case=id;qz.ended=false;qz.done=new Set();qz.i=-1;qz.score=0;qz.max=0;qz.log=[];qzClose();}
-function qzClose(){qz.open=false;qCard.hidden=true;qCard.innerHTML='';if(workspace.dataset.quiz==='reveal')workspace.dataset.quiz='on';qzNames();qzLocks();}
+function qzClose(){const returnToMonitor=!WS_PAGE&&!qCard.hidden;qz.open=false;qCard.hidden=true;qCard.innerHTML='';if(workspace.dataset.quiz==='reveal')workspace.dataset.quiz='on';qzNames();qzLocks();
+ if(returnToMonitor)stage.scrollIntoView({block:'nearest'});}
 const qzOk=(c,v)=>Array.isArray(c)?c.includes(v):c===v;
 function qzAsk(i){const cp=QUIZ[qz.case][i];qz.i=i;qz.open=true;if(!paused)$('pause').click();qzLocks();
  const n=QUIZ[qz.case].length;
@@ -82,9 +97,14 @@ function qzMark(cp,f){const res=[];let got=0;
 function qzEvents(i){const cps=QUIZ[qz.case]||[],from=i>0?cps[i-1].at:-1,to=cps[i].at,steps=(story&&story.case===qz.case&&story.steps)||CASES[qz.case].steps;
  const caps=steps.filter(s=>s.at>from&&s.at<=to&&s.cap).map(s=>`<li>${qEsc(s.cap)}</li>`);
  return caps.length?`<div class="quiz-events"><b>What happened</b><ul id="quizEvents">${caps.join('')}</ul></div>`:'';}
-// show the card (the workshop page places it in the control column or under the monitor, ws-page.js) with its button in view
-// (questions: the page scrolls just enough to show Check answers; an answer or the summary opens at its top and may scroll)
-function qzShow(){qCard.hidden=false;qCard.scrollTop=0;const col=qCard.closest('.panel');if(col)col.scrollTop=0;if(innerWidth<=560)stage.scrollIntoView({block:'start'});
+// Bring the main-page checkpoint into view from its heading. The workshop dock prioritizes Check answers.
+function qzShow(){qCard.hidden=false;
+ if(!WS_PAGE){
+  qCard.scrollIntoView({block:'nearest'});
+  $('quizTitle').scrollIntoView({block:'nearest'});
+  return;
+ }
+ qCard.scrollTop=0;const col=qCard.closest('.panel');if(col)col.scrollTop=0;if(innerWidth<=560)stage.scrollIntoView({block:'start'});
  requestAnimationFrame(()=>{const b=qCard.querySelector('#quizForm .quiz-actions');if(b&&b.getBoundingClientRect().bottom>innerHeight)b.scrollIntoView({block:'nearest'});});}
 function qzSummary(){const n=QUIZ[qz.case]?.length||0,label=CASES[qz.case]?.label||'';qz.open=true;
  const line=qz.max?`You scored ${qz.score} of ${qz.max}.`:'No checkpoints answered.';
