@@ -39,6 +39,9 @@ body.ws-page{
 .ws-page .ws-quiz{min-height:48px;min-width:96px;padding:8px 20px;border:1px solid var(--n-navy);border-radius:5px;background:#fff;color:var(--n-navy);font:700 19px/1 var(--n-font)}
 .ws-page .ws-quiz[aria-pressed=true]{background:var(--n-navy);color:#fff}
 .ws-page .ws-quiz:hover{border-color:var(--n-navy-hover)}
+.ws-page .ws-share{min-height:48px;min-width:96px;padding:8px 16px;border:1px solid var(--n-navy);border-radius:5px;background:#fff;color:var(--n-navy);font:700 19px/1 var(--n-font)}
+.ws-page .ws-share:hover{background:#eef3f8;border-color:var(--n-navy-hover)}
+.ws-page .ws-share svg{width:20px;height:20px}
 /* the sensor switch (Unilateral / Bilateral) and the toolbar keys */
 .ws-page #advanceChannels{font-size:17px}
 .ws-page #channelChoice button,.ws-page .demo-toolbar button{border-radius:5px}
@@ -58,6 +61,10 @@ body.ws-page{
 .ws-page .quiz-card .quiz-actions button,.ws-page .quiz-card button{border-radius:5px;font:700 18px/1 var(--n-font)}
 /* full screen (projector): the header strip and case bar stay, the monitor and dock fill the rest */
 .ws-page #monitor.presenting{grid-template-rows:auto auto minmax(0,1fr)!important;padding:0 16px 10px;background:#fff}
+.ws-page .share-dialog{border-radius:0;border-top:6px solid var(--n-navy)}
+.ws-page .share-head h2{color:var(--n-navy);font-family:var(--n-font)}
+.ws-page .share-copy{background:var(--n-navy);border-color:var(--n-navy);font:700 16px/1 var(--n-font)}
+.ws-page .share-copy:hover{background:var(--n-navy-hover);border-color:var(--n-navy-hover)}
 .ws-page #monitor.presenting .ws-strip{display:flex;margin:0;padding:0 0 6px}
 .ws-page #monitor.presenting .ws-banner{padding:8px 0 6px}
 .ws-page #monitor.presenting .ws-logo img{height:64px}
@@ -72,7 +79,7 @@ body.ws-page{
  .ws-page .ws-org{font-size:34px}.ws-page .ws-org+.ws-org{padding-left:14px}
  .ws-page .ws-title{font-size:17px;flex-basis:100%}.ws-page .ws-title b{font-size:22px}
  .ws-page .apptitle{font-size:24px}
- .ws-page .ws-case select,.ws-page .ws-quiz{font-size:17px}
+ .ws-page .ws-case select,.ws-page .ws-quiz,.ws-page .ws-share{font-size:17px}
 }
 /* layout. Side by side (iPad and phone landscape, laptops, projector; a workshop colleague, 25 Nov 2026: "When I use landscape -
    can the toggle buttons be on the side instead of at the bottom?"): the BIS Advance on the left, as large as the height allows,
@@ -135,7 +142,7 @@ body.ws-page{
    16 px or larger inputs (iOS zooms into smaller ones), larger slider thumbs */
 .ws-page{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .ws-page :is(button,select,summary,label,input[type=range],.ws-quiz,#channelChoice,.demo-toolbar,.advwrap){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.ws-page #monitor :is(.panel,.monhead,.ws-strip,.ws-banner) :is(button,select,summary):not(.sr-only),.ws-page .ws-quiz{min-height:44px}
+.ws-page #monitor :is(.panel,.monhead,.ws-strip,.ws-banner) :is(button,select,summary):not(.sr-only),.ws-page .ws-quiz,.ws-page .ws-share{min-height:44px}
 .ws-page #monitor .pump :is(select,input[type=number]),.ws-page #monitor .pump-mode button,.ws-page #monitor .pump-reset,.ws-page #monitor .pump-give,.ws-page #monitor .pump-toggle{min-height:44px;font-size:16px}
 .ws-page #monitor .pump-mode button{min-width:52px}
 .ws-page #monitor input[type=number]{font-size:16px}
