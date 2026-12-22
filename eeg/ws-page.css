@@ -98,7 +98,7 @@ body.ws-page{
  .ws-page #monitor{--ws-row:clamp(300px,calc(100svh - 110px),1100px)}
  .ws-page #monitor.presenting .sim{display:grid;height:100%;min-height:0;overflow:visible}
  .ws-page #monitor.presenting .screens{height:100%;min-height:0}
- .ws-page #monitor.presenting .panel{height:100%;max-height:none;min-height:0;overflow:auto;padding:0 4px 0 0}
+ .ws-page #monitor.presenting .panel{height:100%;max-height:none;min-height:0;overflow:auto;border-left:0;padding:0 4px 0 0}
  .ws-page #monitor.presenting .live-workspace{display:contents}
 }
 /* iPad landscape (touch screens up to 1366 px; laptops keep the large header): a narrower dock and a smaller header, so the monitor gets the width */
@@ -151,7 +151,7 @@ body.ws-page{
 .ws-page #monitor .pump-slider input{min-height:44px}
 .ws-page #monitor .pump-note{display:none}
 .ws-page #monitor .story .row{display:flex;flex-wrap:wrap;gap:8px}
-.ws-page #monitor .story .row button{flex:1 1 auto;min-height:48px;padding:8px 12px;border:1px solid var(--n-navy);border-radius:5px;background:#fff;color:var(--n-navy);font:600 17px/1.1 var(--n-font)}
+.ws-page #monitor .story .row button{flex:1 1 auto;width:auto;min-height:48px;padding:8px 12px;border:1px solid var(--n-navy);border-radius:5px;background:#fff;color:var(--n-navy);font:600 17px/1.1 var(--n-font)}
 .ws-page #wsAlpha[aria-pressed=true]{background:var(--n-bg-blue);border-color:var(--n-navy);color:var(--n-navy)}
 .ws-page #wsAlpha:disabled{opacity:.55;cursor:not-allowed}
 .ws-page #monitor .panel .transport{order:1}.ws-page #monitor .panel .story{order:2}.ws-page #monitor .panel .depth-control{order:3}
@@ -170,9 +170,9 @@ body.ws-page{
 .ws-page #monitor .pump-give:hover{background:#eef3f8}
 .ws-page #monitor .story button{font-size:18px;color:var(--n-navy);font-weight:600}
 .ws-page #monitor .transport,.ws-page #monitor .transport :is(span,output,time){font-size:17px}
-.ws-page #channelChoice{background:#e8eef5}
-.ws-page #channelChoice button{font:600 17px/1.2 var(--n-font);color:var(--n-navy)}
-.ws-page #channelChoice button[aria-pressed=true]{background:var(--n-navy);color:#fff;box-shadow:none}
+.ws-page #monitor #channelChoice{background:#e8eef5}
+.ws-page #monitor #channelChoice button{font:600 17px/1.2 var(--n-font);color:var(--n-navy)}
+.ws-page #monitor #channelChoice button[aria-pressed=true]{background:var(--n-navy);border-color:var(--n-navy);color:#fff;box-shadow:none}
 .ws-page #sensorLabel{font-size:16px;color:var(--n-ink)}
 /* the quiz card in full screen sits over the dock and fits under the header strip */
 .ws-page #monitor.presenting .quiz-card{max-height:calc(100dvh - 250px);font-size:17px}
@@ -238,4 +238,7 @@ body.ws-page{
  }
  .ws-page #monitor.presenting .ws-strip{display:none}
  .ws-page #monitor.presenting .screens{padding:0}
+}
+@media (orientation:landscape) and (max-height:540px){
+ .ws-page #monitor.presenting .panel{padding:8px 4px 12px 0}
 }
