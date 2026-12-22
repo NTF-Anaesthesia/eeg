@@ -129,7 +129,8 @@ function pumpStep(dt){if(!PUMP.on)return;let left=dt;
 const kdxSave=L=>Object.assign({},L,{s:L.s.slice(),m:null});
 const nextSave=n=>n?Object.assign({},n,{next:nextSave(n.next)}):null;
 function pumpSave(){return {on:PUMP.on,model:PUMP.model,mode:PUMP.mode,pt:Object.assign({},PUMP.pt),target:PUMP.target,sevoEt:PUMP.sevoEt,remi:PUMP.remi,opioid:PUMP.opioid,next:nextSave(PUMP.next),s:PUMP.s.slice(),r:PUMP.r,kind:PUMP.kind,acc:PUMP.acc,mg:PUMP.mg,k:kdxSave(PUMP.k),x:kdxSave(PUMP.x)};}
-function pumpLoad(x){if(!x)return;Object.assign(PUMP,x,{opioid:x.opioid??PUMP_OPIOID,next:nextSave(x.next),pt:Object.assign({},x.pt),s:x.s.slice(),k:kdxSave(x.k||kdxLine()),x:kdxSave(x.x||kdxLine())});PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);pumpModes();pumpApply();pumpUI();}
+function pumpTrim(){PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);}
+function pumpLoad(x){if(!x)return;Object.assign(PUMP,x,{opioid:x.opioid??PUMP_OPIOID,next:nextSave(x.next),pt:Object.assign({},x.pt),s:x.s.slice(),k:kdxSave(x.k||kdxLine()),x:kdxSave(x.x||kdxLine())});pumpTrim();pumpModes();pumpApply();pumpUI();}
 const pumpKey=()=>[PUMP.model,PUMP.mode,PUMP.target,PUMP.sevoEt,PUMP.remi,PUMP.opioid,PUMP.k.inf,PUMP.k.n,PUMP.x.inf,PUMP.x.n].join('|');
 
 // ----- panel -----

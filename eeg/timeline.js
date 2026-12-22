@@ -26,13 +26,15 @@ function tlSnap(){const L=tlChan();swapCh();let Rr;try{Rr=tlChan();}finally{swap
 // with the TCI pump on, the mix changes every step: mark the pump's settings instead
 function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.emg,mods.diathermy,mods.blink,mods.nmbMode].join();}
 // called by app.js's frame loop after each step: save points, drug-change marks on the bar
+// wait until synchronous scripts (pump.js, ws-page.js) finish loading before taking the first snapshot
 function tlTick(){if(TL.busy||typeof document!=='undefined'&&document.readyState==='loading')return;if(TL.t0==null){TL.t0=simT;tlSnap();}
  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();
  const k=tlKey();if(k!==TL.key){if(TL.key)TL.events.push(simT);TL.key=k;}
  if(simT>TL.max)TL.max=simT;const now=performance.now();if(!(now-TL._d<250)){TL._d=now;tlDraw();}}
 // run the simulation on by `secs` seconds of simulated time, in 1 s steps (no screen updates in between)
 function tlRun(secs){for(let s=0;s<secs;s++){const need=Math.floor((simT+1)*FS)-Math.floor(simT*FS);simT+=1;nmStep(1);if(typeof pumpStep==='function')pumpStep(1);step(need);stepR(need);runStory();
-  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}}
+  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}
+ if(typeof pumpRead==='function')pumpRead();}
 function tlAfter(){dirty=true;
  // marks made in the dropped part of the case go too
  try{if(typeof MT!=='undefined'){MT.hc=null;MT.gaps=MT.gaps.filter(g=>g.t<=simT);}}catch(e){}
@@ -40,7 +42,7 @@ function tlAfter(){dirty=true;
  try{if(typeof SED!=='undefined'){SED.hc=null;SED.full=true;SED.eg=null;SED.D=null;SED.outSince=null;const n=HIST.length?HIST[HIST.length-1].n:simT;SED.gaps=SED.gaps.filter(g=>g[0]<=n);if(SED._gapOpen!=null&&SED._gapOpen>n)SED._gapOpen=null;}}catch(e){}
  try{if(typeof PV!=='undefined'){PV.wv=null;PV.dirty=true;}}catch(e){}
  try{snapshotEx();}catch(e){}
- if(typeof pumpRead==='function')pumpRead();
+ try{if(typeof pumpRead==='function')pumpRead();}catch(e){}
  TL.key=tlKey();tlDraw();}
 // jump to sim time T (seconds); back: restore and run on to T; forward: run on. Long runs go in slices so the page stays alive.
 function tlJump(T){if(TL.busy||TL.lock)return; // TL.lock: the workshop quiz (quiz.js)
@@ -50,8 +52,8 @@ T=Math.round(T);const lo=TL.snaps.length?TL.snaps[0].t:simT;T=Math.max(lo,T);if(
  if(T<simT){let i=TL.snaps.length-1;while(i>0&&TL.snaps[i].t>T-20)i--;const s=TL.snaps[i];
   stopStory();tlSetUi(s.ui);
   tlSetChan(s.L,mods);swapCh();try{tlSetChan(s.R,modsR);}finally{swapCh();}
-  simT=s.t; // pumpLoad trims concentration history at the restored time
-  if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
+  simT=s.t; // pumpLoad/pumpTrim trim concentration history at the restored time
+  if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();if(typeof pumpTrim==='function')pumpTrim();}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
   TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);$('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)
  let left=Math.round(T-simT);const total=Math.max(1,left);
  const slice=()=>{const n=Math.min(left,60);tlRun(n);left-=n;tlDraw();const tn=$('tNow');tn._t=null;tn.textContent=`${Math.round(100*(1-left/total))}%`;if(left>0)setTimeout(slice,0);else finish();};
