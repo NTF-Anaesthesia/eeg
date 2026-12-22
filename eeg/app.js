@@ -146,7 +146,7 @@ function inducedDepth(drug,d){
 class Engine{
  constructor(){this.p=target('propofol',0);
   this.t=0;this.spT=1;this.spOn=false;this.spD=1;this.spF=12;this.kT=3;this.kPh=0;this.kg=1;this.ks=1;this.bsState=0;this.bsTimer=1;this.gate=1;this.drug='propofol';this.d=0;this.mods={};this.diT=0;this.diOn=false;this.nmbT=0;this.nmbS=0;this.tone=1;this.diAcc=0;this.artAcc=0;this.tail=0;this.tailV=0;
-  this.wa=0;this.stT=0;this.stK='';this.blT=2;this.blA=0;this.blP=1;this.dr=0;this.eye=0;this.eyeK=0;this.de=0;this.nmbOn=false;
+  this.wa=0;this.stT=0;this.stK='';this.stSrc='';this.blT=2;this.blA=0;this.blP=1;this.dr=0;this.eye=0;this.eyeK=0;this.de=0;this.nmbOn=false;
   // noise streams (ready and carried halves, NSTR x SH), drift states, burst onset wave, electrode noise, awake EMG and movement
   this.rd=new Float64Array(NSTR*SH);this.tl=new Float64Array(NSTR*SH);this.si=SH;this.ssd=1;this.dz=new Float64Array(NSTR);this.dg=new Float64Array(NSTR).fill(1);
   this.gz=0;this.fz=0;this.tz=0;this.ow=0;this.bt=9;this.owT=0.4;this.owA=0;this.en=0;this.mbT=10;this.mbOn=false;this.mbD=1;this.mbA=0;this.mbR=0;this.mvT=60;this.mvP=1;this.mvD=2;this.mvA=0;}
@@ -182,7 +182,7 @@ class Engine{
  gap(){const d=this.d,e=this.de;if(typeof d==='number')return Math.abs(d-e);
   let g=0;for(const k in MIX0)g=Math.max(g,Math.abs((d[k]||0)-(e[k]||0))/(MIXMAX[k]||1));return g;}
  // surgical stimulus: a 100-s arousal; kind 'delta' (paradoxical delta arousal) or '' (beta when light, alpha dip when deeper)
- stimulus(kind){this.stT=100;this.stK=kind??(Math.random()<0.1?'delta':'');}
+ stimulus(kind,src=''){this.stT=100;this.stK=kind??(Math.random()<0.1?'delta':'');this.stSrc=src||'';}
  sample(){ // one sample at FS
   const dt=1/FS; this.t+=dt;
   const m=this.mods,de=this.de,au=dt/tauUp();
@@ -192,7 +192,8 @@ class Engine{
   // surgical stimulus (García 2021, Hight 2019), blunted by remifentanil b = remi/4 plus 0.35 for a background opioid (mix only): light (dH < 0.5) beta at
   // 18 Hz and facial EMG; deeper the alpha band dips 4.5 dB (3.4 dB measured over 8-13 Hz; 3.5 dB was lost in the shaped noise), or 1 in 10 a paradoxical delta arousal (BIS falls)
   if(this.stT>0){this.stT-=dt;const u=1-(this.drug==='mix'?cl((this.de.remi||0)/4+0.35*(this.de.opioid||0)):0),dh=tg.dH??this.de;
-   if(this.stK==='beta'||this.stK!=='alpha'&&this.stK!=='delta'&&dh<0.5){tg.ar+=8*u;if(!m.nmb)tg.emg=Math.max(tg.emg,6*u);}else if(this.stK==='delta'){tg.delta*=1+u;tg.beta*=1-0.5*u;}else tg.alpha*=10**(-0.45*u);}
+   if(this.stK==='beta'||this.stK!=='alpha'&&this.stK!=='delta'&&dh<0.5){tg.ar+=8*u;if(!m.nmb)tg.emg=Math.max(tg.emg,6*u);}else if(this.stK==='delta'){tg.delta*=1+u;tg.beta*=1-0.5*u;}else tg.alpha*=10**(-0.45*u);
+   if(this.stT<=0){this.stT=0;this.stK='';this.stSrc='';}}
   for(const key of KEYS)this.p[key]+=(tg[key]-this.p[key])*k;
   // relaxant stage 2: starts 60 s after the relaxant, only while the hypnotic is light; τ 120 s on, 30 s off
   if(m.nmb){this.nmbT+=dt;if(this.nmbT>60&&(tg.dH??this.de)<0.3)this.nmbS+=(1-this.nmbS)*dt/120;}else{this.nmbT=0;this.nmbS-=this.nmbS*dt/30;}
@@ -366,7 +367,7 @@ function dispMoved(a,b){if(!a)return true;if(Math.abs(a[0]-b[0])>0.03||Math.abs(
 function dispRefill(){const secs=Math.max(8,mon.skin==='advance'&&typeof advSecs==='function'?advSecs():8),n=Math.min(SIGMAX,Math.round(secs*FS));
  // the refill does not count as produced samples (dProduced is the real-time sweep clock)
  const one=()=>{const p=dProduced;DSIG.length=0;dispGen(n);dProduced=p;};one();swapCh();try{one();}finally{swapCh();}dispKey=dispSig(eng);}
-const stimAll=kind=>{const k=kind??(Math.random()<0.1?'delta':'');eng.stimulus(k);R.eng.stimulus(k);};
+const stimAll=(kind,src='')=>{const k=kind??(Math.random()<0.1?'delta':'');eng.stimulus(k,src);R.eng.stimulus(k,src);};
 const snapAll=()=>{eng.snap();R.eng.snap();};
 // monitor settings: smoothing (s), EEG scale (± uV), teaching labels and target band, the info message
 // Blinded mode (workshop, 25 Nov 2026): the numeric index (BIS, and SedLine's PSi) is masked on every screen, with its trend
@@ -760,7 +761,7 @@ let story=null;const SMODS=[['emg','mEmg'],['diathermy','mDia']];
 function storyButtonUI(label){if(typeof syncPlayback==='function')syncPlayback();else $('storyBtn').textContent=label;}
 function stopStory(){if(!story)return;story=null;storyButtonUI('Play induction → emergence');}
 $('storyBtn').onclick=()=>{if(story){stopStory();$('storyCap').textContent='';return;}
- nmReset();story={t0:simT,i:-1};mods.elderly=false;$('mElder').checked=false;for(const [k,id] of SMODS){mods[k]=false;$(id).checked=false;}setNmb('off');eng.stT=R.eng.stT=0;tim.sup=tim.low=R.tim.sup=R.tim.low=0;setSpeed(10);
+ nmReset();story={t0:simT,i:-1};mods.elderly=false;$('mElder').checked=false;for(const [k,id] of SMODS){mods[k]=false;$(id).checked=false;}setNmb('off');eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';tim.sup=tim.low=R.tim.sup=R.tim.low=0;setSpeed(10);
  if(paused)$('pause').click();storyButtonUI('Stop demonstration');};
 // workshop cases (cases.js) bring their own steps, which may also set the TCI pump (pump) and call act(). A case shows its
 // teaching caption, masked or not, with no step count (the mask hides the number, not the teaching); in the quiz the caption
@@ -773,7 +774,7 @@ function runStory(){if(!story)return;const t=simT-story.t0,steps=storySteps();
  while(story.i+1<steps.length&&t>=steps[story.i+1].at){story.i++;const s=steps[story.i];
   if(s.drug)setDrug(s.drug);if(s.d!=null){depth=s.d;$('depth').value=Math.round(s.d*100);}
   if(s.mods){for(const [k,id] of SMODS){mods[k]=!!(s.mods[k]||story.overlays?.[k]);$(id).checked=mods[k];}setNmb(s.mods.nmb===false?'off':s.mods.nmb===true?'on':'off');}
-  if(s.stim)stimAll(s.stim);else if(s.mods)eng.stT=R.eng.stT=0;
+  if(s.stim)stimAll(s.stim,'script');else if(s.mods){eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';}
   if(s.pump&&typeof pumpSet==='function')pumpSet(s.pump);if(typeof s.act==='function')s.act();
   applyTarget();if(s.snap)snapAll();$('storyCap').textContent=storyCapText(story.i,steps);
   if(s.end){const wasCase=!!story.case;story=null;storyButtonUI('Replay demonstration');if(!wasCase)setSpeed(1);return;}}}

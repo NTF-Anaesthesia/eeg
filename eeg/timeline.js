@@ -27,7 +27,7 @@ function tlSnap(){const L=tlChan();swapCh();let Rr;try{Rr=tlChan();}finally{swap
 function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.emg,mods.diathermy,mods.blink,mods.nmbMode].join();}
 // called by app.js's frame loop after each step: save points, drug-change marks on the bar
 // wait until synchronous scripts (pump.js, ws-page.js) finish loading before taking the first snapshot
-function tlTick(){if(TL.busy||document.readyState==='loading')return;if(TL.t0==null){TL.t0=simT;tlSnap();}
+function tlTick(){if(TL.busy||typeof document!=='undefined'&&document.readyState==='loading')return;if(TL.t0==null){TL.t0=simT;tlSnap();}
  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();
  const k=tlKey();if(k!==TL.key){if(TL.key)TL.events.push(simT);TL.key=k;}
  if(simT>TL.max)TL.max=simT;const now=performance.now();if(!(now-TL._d<250)){TL._d=now;tlDraw();}}
