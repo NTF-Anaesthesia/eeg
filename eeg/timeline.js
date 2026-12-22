@@ -26,13 +26,14 @@ function tlSnap(){const L=tlChan();swapCh();let Rr;try{Rr=tlChan();}finally{swap
 // with the TCI pump on, the mix changes every step: mark the pump's settings instead
 function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.emg,mods.diathermy,mods.blink,mods.nmbMode].join();}
 // called by app.js's frame loop after each step: save points, drug-change marks on the bar
-function tlTick(){if(TL.busy)return;if(TL.t0==null){TL.t0=simT;tlSnap();}
+function tlTick(){if(TL.busy||document.readyState==='loading')return;if(TL.t0==null){TL.t0=simT;tlSnap();}
  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();
  const k=tlKey();if(k!==TL.key){if(TL.key)TL.events.push(simT);TL.key=k;}
  if(simT>TL.max)TL.max=simT;const now=performance.now();if(!(now-TL._d<250)){TL._d=now;tlDraw();}}
 // run the simulation on by `secs` seconds of simulated time, in 1 s steps (no screen updates in between)
 function tlRun(secs){for(let s=0;s<secs;s++){const need=Math.floor((simT+1)*FS)-Math.floor(simT*FS);simT+=1;nmStep(1);if(typeof pumpStep==='function')pumpStep(1);step(need);stepR(need);runStory();
-  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}}
+  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}
+ if(secs>0&&typeof pumpRead==='function'&&typeof PUMP!=='undefined'&&PUMP.on)pumpRead();}
 function tlAfter(){dirty=true;
  // marks made in the dropped part of the case go too
  try{if(typeof MT!=='undefined'){MT.hc=null;MT.gaps=MT.gaps.filter(g=>g.t<=simT);}}catch(e){}
@@ -40,21 +41,27 @@ function tlAfter(){dirty=true;
  try{if(typeof SED!=='undefined'){SED.hc=null;SED.full=true;SED.eg=null;SED.D=null;SED.outSince=null;const n=HIST.length?HIST[HIST.length-1].n:simT;SED.gaps=SED.gaps.filter(g=>g[0]<=n);if(SED._gapOpen!=null&&SED._gapOpen>n)SED._gapOpen=null;}}catch(e){}
  try{if(typeof PV!=='undefined'){PV.wv=null;PV.dirty=true;}}catch(e){}
  try{snapshotEx();}catch(e){}
+ if(typeof pumpUI==='function'&&typeof PUMP!=='undefined'&&PUMP.on)pumpUI();
  TL.key=tlKey();tlDraw();}
+function tlSyncPause(state){paused=!!state;const p=$('pause');
+ if(p){p.setAttribute('aria-pressed',String(paused));if(typeof syncPlayback==='function')syncPlayback();else p.textContent=paused?'Resume':'Pause';}}
 // jump to sim time T (seconds); back: restore and run on to T; forward: run on. Long runs go in slices so the page stays alive.
-function tlJump(T){if(TL.busy||TL.lock)return; // TL.lock: the workshop quiz (quiz.js)
-T=Math.round(T);const lo=TL.snaps.length?TL.snaps[0].t:simT;T=Math.max(lo,T);if(Math.abs(T-simT)<1)return;
+// opts: { pause?: boolean, onDone?: (T: number) => void }
+function tlJump(T,opts){if(TL.busy||TL.lock)return false; // TL.lock: the workshop quiz (quiz.js)
+ const pauseAfter=opts&&typeof opts.pause==='boolean'?opts.pause:null;
+ const base=TL.t0??0;T=base+Math.round(T-base);const lo=TL.snaps.length?TL.snaps[0].t:simT;T=Math.max(lo,T);
+ if(Math.abs(T-simT)<1){if(pauseAfter!=null)tlSyncPause(pauseAfter);tlAfter();if(opts&&typeof opts.onDone==='function')opts.onDone(T);return true;}
  TL.busy=true;const wasPaused=paused;paused=true;tlBusyUI(true);
- const finish=()=>{TL.busy=false;paused=wasPaused;tlBusyUI(false);tlAfter();if(typeof TL.onJump==='function')TL.onJump(T);}; // onJump: the quiz skips checkpoints it passed
+ const finish=()=>{TL.busy=false;tlSyncPause(pauseAfter!=null?pauseAfter:wasPaused);tlBusyUI(false);tlAfter();if(typeof TL.onJump==='function')TL.onJump(T);if(opts&&typeof opts.onDone==='function')opts.onDone(T);}; // onJump: the quiz skips checkpoints it passed
  if(T<simT){let i=TL.snaps.length-1;while(i>0&&TL.snaps[i].t>T-20)i--;const s=TL.snaps[i];
   stopStory();tlSetUi(s.ui);
   tlSetChan(s.L,mods);swapCh();try{tlSetChan(s.R,modsR);}finally{swapCh();}
   simT=s.t; // pumpLoad trims concentration history at the restored time
-  if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else pumpOff();}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
+  if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();if(typeof PUMP!=='undefined')PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
   TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);$('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)
  let left=Math.round(T-simT);const total=Math.max(1,left);
  const slice=()=>{const n=Math.min(left,60);tlRun(n);left-=n;tlDraw();const tn=$('tNow');tn._t=null;tn.textContent=`${Math.round(100*(1-left/total))}%`;if(left>0)setTimeout(slice,0);else finish();};
- slice();}
+ slice();return true;}
 // ----- the bar -----
 function tlFmt(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60,p=n=>String(n).padStart(2,'0');return (h?h+':'+p(m):String(m))+':'+p(x);}
 function tlDraw(){const cv=$('tCv');if(!cv||TL.t0==null)return;const w=cv.clientWidth||300,h=cv.clientHeight||28,dpr=Math.min(2,window.devicePixelRatio||1);

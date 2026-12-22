@@ -46,11 +46,97 @@ try{
  assert.match(await page.textContent('#quizTitle'),/2 of 3/);assert.equal(await page.locator('.quiz-res li.no').count(),1);assert.match(await page.textContent('.quiz-note'),/arousal response/);
  const hb2=+(await page.textContent('#quizBis'));assert.ok(hb2>hb.bis+8,`hidden BIS higher during arousal (${hb.bis} -> ${hb2})`);
  await page.click('#quizNext');
- // checkpoint 3 (emergence) then the score at the end
+ // checkpoint 3 (emergence) then the score and per-checkpoint debrief at the end
  await runTo(1505);await card();await answer({phase:3,agent:0,arousal:0});await page.click('#quizNext');
  await runTo(1810);await page.waitForSelector('#quizScore');assert.equal((await page.textContent('#quizScore')).trim(),'You scored 8 of 9.');
+ // debrief breakdown: 3 checkpoints with numbers, MM:SS timestamps, learner vs expected answers, pearls and jump buttons
+ assert.equal(await page.locator('#quizDebrief .quiz-cp').count(),3,'debrief lists all 3 checkpoints');
+ const cp1Text=await page.locator('#quizDebrief .quiz-cp[data-cp="0"]').innerText();
+ assert.match(cp1Text,/Checkpoint 1.*05:45.*3\/3/s,'CP1 header, time and score badge');
+ assert.match(cp1Text,/General anaesthesia/,'CP1 answer shown');
+ assert.match(cp1Text,/Strong alpha.*SEF95 near 15 Hz/s,'CP1 teaching pearl');
+ const cp2Text=await page.locator('#quizDebrief .quiz-cp[data-cp="1"]').innerText();
+ assert.match(cp2Text,/Checkpoint 2.*11:30.*2\/3/s,'CP2 header, time and partial score badge');
+ assert.match(cp2Text,/You:\s*Sevoflurane.*Expected:\s*Propofol/s,'CP2 shows learner vs expected answer on miss');
+ assert.match(cp2Text,/Alpha dropout.*SEF95/s,'CP2 teaching pearl');
+ const cp3Text=await page.locator('#quizDebrief .quiz-cp[data-cp="2"]').innerText();
+ assert.match(cp3Text,/Checkpoint 3.*25:00.*3\/3/s,'CP3 header, time and score badge');
+ assert.match(cp3Text,/Alpha fades and slows/,'CP3 teaching pearl');
+ assert.deepEqual(
+  await page.locator('#quizDebrief .quiz-jump').allTextContents(),
+  ['Jump to 05:45','Jump to 11:30','Jump to 25:00'],
+  'one-tap Jump to MM:SS buttons for every checkpoint'
+ );
+ // one-tap timeline jump to Checkpoint 1 (05:45): scrubs cleanly and pauses for inspection
+ await page.click('#quizDebrief .quiz-jump[data-cp="0"]');
+ await page.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-345)<=2);
+ const j1=await page.evaluate(()=>({
+  t:Math.round(simT-TL.t0),
+  paused,
+  pausePressed:$('pause').getAttribute('aria-pressed'),
+  bis:Math.round(COLS.at(-1).bis),
+  sef:Math.round(COLS.at(-1).sef),
+  tNow:$('tNow').textContent,
+  propCe:pumpCe(),
+  modelLocked:$('pModel').disabled,
+  tgtEnabled:!$('pTgt').disabled,
+  resetEnabled:!$('pReset').disabled
+ }));
+ assert.ok(Math.abs(j1.t-345)<=2,'jumped to CP1 epoch (05:45): '+j1.t);
+ assert.equal(j1.paused,true,'timeline jump pauses cleanly for inspection');
+ assert.equal(j1.pausePressed,'true','pause button synced');
+ assert.equal(j1.tNow,'5:45','timeline readout reflects jumped epoch');
+ assert.ok(j1.bis>=30&&j1.bis<=60,'CP1 maintenance BIS restored: '+j1.bis);
+ assert.ok(j1.propCe>2.5,'pump propofol Ce restored at CP1: '+j1.propCe.toFixed(2));
+ assert.equal(j1.modelLocked,true,'pump model stays locked after delivery');
+ assert.equal(j1.tgtEnabled,true,'pump target unlocked in debrief');
+ assert.equal(j1.resetEnabled,true,'pump reset unlocked in debrief');
+ assert.equal(await page.locator('#quizDebrief .quiz-jump[data-cp="0"]').getAttribute('aria-pressed'),'true');
+ assert.match(await page.textContent('#quizJumpText'),/Paused at Checkpoint 1 \(05:45\)/);
+ // jump forward to Checkpoint 2 (11:30): arousal epoch restored cleanly
+ await page.click('#quizDebrief .quiz-jump[data-cp="1"]');
+ await page.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-690)<=2);
+ const j2=await page.evaluate(()=>({t:Math.round(simT-TL.t0),paused,bis:Math.round(COLS.at(-1).bis),sef:Math.round(COLS.at(-1).sef)}));
+ assert.ok(Math.abs(j2.t-690)<=2,'jumped to CP2 epoch (11:30): '+j2.t);
+ assert.equal(j2.paused,true,'paused at CP2 epoch');
+ assert.ok(j2.bis>j1.bis+5||j2.sef>j1.sef+2,`CP2 arousal higher than CP1 (BIS ${j1.bis}->${j2.bis}, SEF ${j1.sef}->${j2.sef})`);
+ assert.match(await page.textContent('#quizJumpText'),/Paused at Checkpoint 2 \(11:30\)/);
+ // replay toggle resumes and pauses cleanly without re-opening quiz checkpoints
+ await page.click('#quizReplayBtn');
+ assert.equal(await page.evaluate(()=>paused),false,'Replay button resumes simulation');
+ assert.match(await page.textContent('#quizJumpText'),/Playing from Checkpoint 2 \(11:30\)/);
+ await page.waitForTimeout(250);
+ assert.equal(await page.evaluate(()=>qz.case),null,'replay from debrief does not re-arm quiz checkpoints');
+ await page.click('#quizReplayBtn');
+ assert.equal(await page.evaluate(()=>paused),true,'Pause button pauses again');
+ // jump to Checkpoint 3 (25:00): emergence epoch
+ await page.click('#quizDebrief .quiz-jump[data-cp="2"]');
+ await page.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-1500)<=2);
+ const j3=await page.evaluate(()=>({t:Math.round(simT-TL.t0),paused,bis:Math.round(COLS.at(-1).bis)}));
+ assert.ok(Math.abs(j3.t-1500)<=2,'jumped to CP3 epoch (25:00): '+j3.t);
+ assert.equal(j3.paused,true,'paused at CP3 epoch');
+ assert.ok(j3.bis>60,'CP3 emergence BIS elevated: '+j3.bis);
  // play again restarts the case with a fresh score
- await page.click('#quizAgain');s=await page.evaluate(()=>({case:story?.case,score:qz.score,max:qz.max,blind:masked()}));assert.deepEqual(s,{case:'tci',score:0,max:0,blind:true});
+ await page.click('#quizAgain');s=await page.evaluate(()=>({case:story?.case,score:qz.score,max:qz.max,blind:masked(),debrief:qz.debrief}));assert.deepEqual(s,{case:'tci',score:0,max:0,blind:true,debrief:null});
+ // cancelling mid-case after answering CP1 keeps quiz anonymous and opens no debrief
+ await runTo(350);await card();await answer({phase:1,agent:0,arousal:0});await page.click('#quizNext');
+ const midNeutral=await page.locator('#caseChoice option[value=tci]').textContent();
+ assert.match(midNeutral,/^Case [A-D]$/,'neutral name kept mid-quiz');
+ await page.selectOption('#caseChoice','');
+ await page.waitForTimeout(250);
+ assert.ok(await page.locator('#quizCard').isHidden(),'mid-quiz cancel opens no debrief');
+ assert.equal(await page.locator('#caseChoice option[value=tci]').textContent(),midNeutral,'mid-quiz cancel keeps case anonymous');
+ // skipped checkpoint still appears in debrief with expected answers and working jump button
+ await page.selectOption('#caseChoice','tci');
+ await runTo(350);await card();await answer({phase:1,agent:0,arousal:0});await page.click('#quizNext');
+ await page.evaluate(()=>{tlRun(story.t0+1810-simT);TL.onJump(simT);});
+ await page.waitForSelector('#quizDebrief');
+ assert.equal(await page.locator('#quizDebrief .quiz-cp.skipped').count(),2,'skipped checkpoints marked in debrief');
+ await page.click('#quizDebrief .quiz-jump[data-cp="1"]');
+ await page.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-690)<=2);
+ assert.equal(await page.evaluate(()=>paused),true,'can jump to a skipped checkpoint epoch too');
+ await page.click('#quizDone');
+ assert.ok(await page.locator('#quizCard').isHidden(),'Close hides debrief');
  // the ketamine case: a high hidden BIS that is not emergence
  await page.selectOption('#caseChoice','propket');await runTo(350);await card();await answer({phase:1,agent:0,arousal:0});await page.click('#quizNext');
  await runTo(705);await card();await answer({phase:1,agent:2,arousal:0});assert.match(await page.textContent('#quizTitle'),/3 of 3/);
