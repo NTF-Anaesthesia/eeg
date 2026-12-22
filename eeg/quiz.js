@@ -17,20 +17,20 @@ const QN={ // shared teaching notes
  emerge:'The anaesthetic has stopped: alpha weakens and slows, slow-delta fades, faster activity returns and SEF95 climbs over minutes as the effect wears off. The change is gradual and follows the drug, unlike the quicker change after the incision. The index lags the EEG.',
  dex:'Slow activity and spindle-like bursts grew and the alpha band became weaker and slower at a steady propofol target, with less fast activity: consistent with dexmedetomidine added to propofol. The index may fall a little; the pattern is a teaching approximation and real patients vary.',
  ket:'BIS and SEF95 rose although the propofol target did not change and nothing was stopped: ketamine adds fast beta-gamma activity and weakens alpha. A high index here need not mean light anaesthesia or emergence. Compare with emergence: there the slow-delta fades too; here it stays.'};
-const QP={ // concise debrief teaching pearls
- prop:'Strong alpha (8–12 Hz) and slow-delta with SEF95 near 15 Hz; dark above ~15 Hz.',
- sevo:'Alpha and slow-delta plus ~5 Hz theta merging the bands (clue from ~1 MAC, not specific).',
- arousal:'Alpha dropout then faster (~18 Hz) activity and rising SEF95 at steady hypnotic; check clinical signs.',
+const QP={ // debrief teaching pearls (full unshortened sevoflurane clinical pearl wording preserved)
+ prop:'Strong alpha (8–12 Hz) and slow-delta with SEF95 near 15 Hz; dark above ~15 Hz. Propofol and sevoflurane look alike; treat DSA patterns as clues, not tests.',
+ sevo:QN.sevo,
+ arousal:'Alpha dropout then faster (~18 Hz) activity and rising SEF95 at steady hypnotic; not specific — check clinical signs, drug delivery and signal quality.',
  emerge:'Alpha fades and slows, slow-delta wanes, and SEF95 climbs gradually as drug clears; index lags EEG.',
- dex:'Slow waves and spindles grow while alpha weakens and slows at steady propofol; patterns vary.',
- ket:'Fast beta-gamma rises and alpha weakens while slow-delta stays; high BIS here is not emergence.'};
-// checkpoints: at (sim s after the case start), the correct answer(s) by question, the note and the concise debrief pearl
+ dex:'Slow waves and spindles grow while alpha weakens and slows at steady propofol; teaching approximation and real patients vary.',
+ ket:'Fast beta-gamma rises and alpha weakens while slow-delta stays; high BIS here need not mean light anaesthesia or emergence.'};
+// checkpoints: at (sim s after the case start), the correct answer(s) by question, the note and the debrief pearl
 const QUIZ={
  tci:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:690,a:{phase:1,agent:0,arousal:1},note:QN.arousal,pearl:QP.arousal},{at:1500,a:{phase:3,agent:0,arousal:0},note:QN.emerge,pearl:QP.emerge}],
- sevo:[{at:345,a:{phase:1,agent:1,arousal:0},note:QN.sevo,pearl:QP.sevo},{at:640,a:{phase:1,agent:1,arousal:1},note:QN.arousal,pearl:QP.arousal},{at:1290,a:{phase:3,agent:1,arousal:0},note:QN.emerge+' Volatile washout is quick in this case.',pearl:QP.emerge+' Volatile washout is quick.'}],
- propdex:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:1000,a:{phase:1,agent:3,arousal:0},note:QN.dex,pearl:QP.dex},{at:1650,a:{phase:3,agent:[0,3],arousal:0},note:QN.emerge+' Dexmedetomidine leaves slowly, so the slow activity can linger.',pearl:QP.emerge+' Dexmedetomidine clears slowly.'}],
- propket:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:700,a:{phase:1,agent:2,arousal:0},note:QN.ket,pearl:QP.ket},{at:1650,a:{phase:3,agent:[0,2],arousal:0},note:QN.emerge+' The ketamine was stopped earlier, so the agent now is mainly propofol.',pearl:QP.emerge+' Ketamine was stopped earlier.'}]};
-const qz={on:false,case:null,done:new Set(),i:-1,score:0,max:0,log:[],open:false,ended:false,seed:0,letters:{},debrief:null};
+ sevo:[{at:345,a:{phase:1,agent:1,arousal:0},note:QN.sevo,pearl:QP.sevo},{at:640,a:{phase:1,agent:1,arousal:1},note:QN.arousal,pearl:QP.arousal},{at:1290,a:{phase:3,agent:1,arousal:0},note:QN.emerge+' Volatile washout is quick in this case.',pearl:QP.emerge+' Volatile washout is quick in this case.'}],
+ propdex:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:1000,a:{phase:1,agent:3,arousal:0},note:QN.dex,pearl:QP.dex},{at:1650,a:{phase:3,agent:[0,3],arousal:0},note:QN.emerge+' Dexmedetomidine leaves slowly, so the slow activity can linger.',pearl:QP.emerge+' Dexmedetomidine leaves slowly, so the slow activity can linger.'}],
+ propket:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:700,a:{phase:1,agent:2,arousal:0},note:QN.ket,pearl:QP.ket},{at:1650,a:{phase:3,agent:[0,2],arousal:0},note:QN.emerge+' The ketamine was stopped earlier, so the agent now is mainly propofol.',pearl:QP.emerge+' The ketamine was stopped earlier, so the agent now is mainly propofol.'}]};
+const qz={on:false,case:null,done:new Set(),i:-1,score:0,max:0,log:[],snaps:{},open:false,ended:false,seed:0,letters:{},debrief:null};
 let qzDebriefSync=null;
 function qzFmt(sec){const s=Math.max(0,Math.round(sec)),m=Math.floor(s/60),r=s%60;return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;}
 // ----- the strip: Quiz key and the optional workshop banners -----
@@ -79,11 +79,31 @@ function qzUI(){quizBtn.setAttribute('aria-pressed',String(qz.on));workspace.dat
  try{const u=new URL(location.href);if(qz.on&&qz.case){u.searchParams.delete('quiz');u.searchParams.delete('case');}else if(qz.on)u.searchParams.set('quiz','1');else u.searchParams.delete('quiz');
   history.replaceState(null,'',u);}catch(e){}
  qzLocks();}
-function qzReset(id){qz.case=id;qz.ended=false;qz.done=new Set();qz.i=-1;qz.score=0;qz.max=0;qz.log=[];qz.debrief=null;qzClose();}
+function qzReset(id){qz.case=id;qz.ended=false;qz.done=new Set();qz.i=-1;qz.score=0;qz.max=0;qz.log=[];qz.snaps={};qz.debrief=null;qzClose();}
 function qzClose(){const returnToMonitor=!WS_PAGE&&!qCard.hidden;qz.open=false;qz.debrief=null;qzDebriefSync=null;delete qCard.dataset.mode;qCard.hidden=true;qCard.innerHTML='';if(workspace.dataset.quiz==='reveal')workspace.dataset.quiz='on';qzNames();qzLocks();
  if(returnToMonitor)stage.scrollIntoView({block:'nearest'});}
 const qzOk=(c,v)=>Array.isArray(c)?c.includes(v):c===v;
-function qzAsk(i){const cp=QUIZ[qz.case][i];qz.i=i;qz.open=true;if(!paused)$('pause').click();qzLocks();
+function qzNextTarget(fromT,toT,holdAtDue){if(!qz.case||qz.open||!story||story.case!==qz.case)return null;
+ const cps=QUIZ[qz.case]||[];let best=null;
+ for(let i=0;i<cps.length;i++){
+  const cpT=story.t0+cps[i].at;
+  if(holdAtDue&&!qz.done.has(i)&&cpT<=fromT+1e-9)return fromT;
+  if(!qz.snaps[i]&&cpT>fromT+1e-9&&cpT<=toT+1e-9&&(best==null||cpT<best))best=cpT;
+ }
+ return best;}
+function qzCaptureDue(){if(!qz.case||!story||story.case!==qz.case||typeof tlCaptureExact!=='function')return;
+ const t=simT-story.t0,cps=QUIZ[qz.case]||[];
+ for(let i=0;i<cps.length;i++){
+  if(!qz.snaps[i]&&t>=cps[i].at-1e-6&&t<=cps[i].at+0.5)qz.snaps[i]=tlCaptureExact();
+ }}
+function qzAsk(i){const cp=QUIZ[qz.case][i];qz.i=i;qz.open=true;
+ if(qz.snaps[i]&&Math.abs(simT-qz.snaps[i].t)>1e-6&&typeof tlRestoreExact==='function'){
+  tlRestoreExact(qz.snaps[i],{pause:true,bypassLock:true,silent:true});
+ }else{
+  if(!paused)$('pause').click();
+  if(!qz.snaps[i]&&typeof tlCaptureExact==='function')qz.snaps[i]=tlCaptureExact();
+ }
+ qzLocks();
  const n=QUIZ[qz.case].length;
  qCard.innerHTML=`<h2 id="quizTitle" tabindex="-1">Checkpoint ${i+1} of ${n}</h2><p class="quiz-lead">Read the DSA, SEF95 and raw EEG. The index is hidden.</p><form id="quizForm">`+
   Object.keys(cp.a).map(q=>`<fieldset><legend>${QZ_ASK[q]}</legend>${QZ_OPTS[q].map((o,j)=>`<label><input type="radio" name="q_${q}" value="${j}"> ${qEsc(o).replace('dexmedetomidine','dexmede\u00ADtomidine')}</label>`).join('')}</fieldset>`).join('')+
@@ -150,7 +170,7 @@ function qzSummary(){const id=qz.case,cps=QUIZ[id]||[],n=cps.length,label=CASES[
   (items?`<ol class="quiz-debrief" id="quizDebrief">${items}</ol>`:'')+
   `<p class="quiz-note">The patterns are a teaching approximation from population data; real patients vary. Tap Reveal to see the index again.</p>`+
   `<div class="quiz-actions"><button type="button" id="quizAgain">Play again</button><button type="button" id="quizDone">Close</button></div>`;
- qz.case=null;qz.ended=true;qz.debrief={id,t0:caseT0,activeCp:-1,cpKey:null,snaps:TL.snaps.slice(),events:TL.events.slice(),max:TL.max,histL:HIST.slice(),histR:R.HIST.slice(),pumpHist:typeof PUMP!=='undefined'?PUMP.hist.slice():[]};
+ qz.case=null;qz.ended=true;qz.debrief={id,t0:caseT0,activeCp:-1,cpKey:null,cpSnaps:Object.assign({},qz.snaps),snaps:TL.snaps.slice(),events:TL.events.slice(),max:TL.max,histL:HIST.slice(),histR:R.HIST.slice(),pumpHist:typeof PUMP!=='undefined'?PUMP.hist.slice():[]};
  const syncJumpBar=()=>{
   if(qz.debrief&&!qzDebriefValid()){qzClose();return;}
   const bar=$('quizJumpBar'),txt=$('quizJumpText'),btn=$('quizReplayBtn');
@@ -179,7 +199,8 @@ function qzSummary(){const id=qz.case,cps=QUIZ[id]||[],n=cps.length,label=CASES[
   qCard.querySelectorAll('.quiz-cp').forEach((li,k)=>li.classList.toggle('active',k===cpIdx));
   qCard.querySelectorAll('.quiz-jump').forEach(b=>{b.setAttribute('aria-pressed',String(+b.dataset.cp===cpIdx));b.disabled=true;});
   if(stage&&stage.getBoundingClientRect().top<0)stage.scrollIntoView({block:'start'});
-  const started=tlJump(qz.debrief.t0+at,{pause:true,restore:qz.debrief,onDone:()=>{
+  const snap=qz.debrief.cpSnaps&&qz.debrief.cpSnaps[cpIdx]||null;
+  const started=tlJump(qz.debrief.t0+at,{pause:true,snap,restore:qz.debrief,onDone:()=>{
    if(qz.debrief)qz.debrief.cpKey=tlKey();
    qCard.querySelectorAll('.quiz-jump').forEach(b=>{b.disabled=false;});
    syncJumpBar();
