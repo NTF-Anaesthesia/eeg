@@ -70,6 +70,17 @@ try{
  await page.setViewportSize({width:390,height:844});await page.selectOption('#agentChoice','tci');await frame();
  const bb=await page.locator('#pumpCtl').boundingBox();assert.ok(bb.x>=0&&bb.x+bb.width<=391,'pump panel fits a phone');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow');
+ // Workshop: a rewind discards future concentration samples and sampling resumes immediately.
+ await page.setViewportSize({width:1180,height:820});await page.goto(BASE+'workshop/');await ready();
+ await page.click('#induceBtn');
+ await page.evaluate(()=>{if(!paused)$('pause').click();});
+ await run(120);
+ assert.ok(await page.evaluate(()=>PUMP.hist.some(h=>h.t>TL.t0&&h.ce>0)), 'induction records concentration samples');
+ await page.evaluate(()=>tlJump(TL.t0));await page.waitForFunction(()=>!TL.busy);
+ assert.ok(await page.evaluate(()=>PUMP.hist.every(h=>h.t<=simT)), 'rewind removes future pump samples');
+ const rewound=await page.evaluate(()=>({time:simT,count:PUMP.hist.length}));
+ await run(30);
+ assert.ok(await page.evaluate(({time,count})=>PUMP.hist.length>count&&PUMP.hist.at(-1).t>time,rewound), 'pump records new samples after rewind');
  assert.deepEqual(errors,[]);
  console.log('PASS TCI pump: Schnider Ce target drives the effect site; ketamine, sevoflurane (MAC), remifentanil; Emerge; timeline restore; Schnider Cp; manual mode kept');
 }finally{await browser.close();}
