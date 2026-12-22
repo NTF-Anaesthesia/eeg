@@ -70,6 +70,30 @@ try{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow at 390 px');
  for(const id of ['#advS','#wsBanner','#caseChoice','#quizBtn','#pumpCtl'])assert.ok(await page.locator(id).isVisible(),id+' visible on a phone');
  await page.close();
+ // Phone focus mode keeps the LCD at least as wide as it was on the page.
+ for(const [width,height,minWidth] of [[844,390,380],[375,812,320]]){
+  const label=`${width}×${height}`;
+  const context=await browser.newContext({viewport:{width,height},hasTouch:true,isMobile:true});
+  page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(URL0);await page.waitForFunction(()=>typeof TL!=='undefined'&&TL.t0!==null&&COLS.length>10&&ADV.built);
+  await page.evaluate(()=>document.fonts.ready);await frame(page);
+  const lcd=page.locator('#advS'),before=await lcd.boundingBox();
+  const fullScreen=page.locator('#fullScreen');
+  await fullScreen.tap();await frame(page);
+  assert.equal(await fullScreen.getAttribute('aria-pressed'),'true',`${label}: focus mode entered`);
+  const after=await lcd.boundingBox();
+  assert.ok(after.width>=minWidth&&after.width>=before.width-0.5,`${label}: LCD keeps its width (${before.width} -> ${after.width} px)`);
+  assert.ok(after.y>=0&&after.y+after.height<=height,`${label}: LCD fits in the viewport`);
+  assert.deepEqual(await page.evaluate(()=>{
+   const monitor=document.querySelector('#monitor');
+   return [document.documentElement.scrollWidth-innerWidth,monitor.scrollWidth-monitor.clientWidth];
+  }),[0,0],`${label}: zero horizontal overflow in the page and monitor`);
+  assert.ok(await page.locator('#wsStrip').isHidden(),`${label}: workshop strip hidden in focus mode`);
+  await fullScreen.tap();
+  await page.waitForFunction(()=>!workspace.classList.contains('presenting'));
+  assert.ok(await page.locator('#wsStrip').isVisible(),`${label}: workshop strip restored after exiting`);
+  await context.close();
+ }
  // the main page keeps its own look: skin picker, no workshop header
  page=await browser.newPage({viewport:{width:1280,height:860}});await page.goto(URL0.replace('workshop/',''));await page.waitForFunction(()=>typeof TL!=='undefined'&&TL.t0!==null);
  assert.equal(await page.evaluate(()=>mon.skin),'advance');assert.ok(await page.locator('#monitorChoice').isVisible(),'main page keeps the skin picker');

@@ -222,3 +222,13 @@ body.ws-page{
  .ws-page #monitor.presenting .ws-strip{padding-bottom:4px}
  .ws-page #monitor.presenting .apptitle{display:none}
 }
+/* Phone focus mode uses the workshop stage and dock with the full space below the toolbar. */
+@media (max-width:639px),(orientation:landscape) and (max-height:540px){
+ .ws-page #monitor.presenting{
+  grid-template-rows:auto minmax(0,1fr)!important;
+  gap:0;
+  padding:env(safe-area-inset-top) max(10px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(10px,env(safe-area-inset-left));
+ }
+ .ws-page #monitor.presenting .ws-strip{display:none}
+ .ws-page #monitor.presenting .screens{padding:0}
+}
