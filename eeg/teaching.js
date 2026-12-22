@@ -37,7 +37,7 @@ function learningObservation(text){
 }
 const CLINICAL_STATES=[
  {key:'n2oTrans',id:'stateN2o',label:'N₂O transition',short:'N₂O transition',hint:'Transient slow-delta surge (reduced fast), then beta/gamma'},
- {key:'hypothermia',id:'stateHypo',label:'Hypothermia',short:'Hypothermia',hint:'Progressive slowing & burst suppression'},
+ {key:'hypothermia',id:'stateHypo',label:'Hypothermia',short:'Hypothermia',hint:'Deep-hypothermia teaching pattern (exaggerated slowing & suppression)'},
  {key:'ecg',id:'stateEcg',label:'ECG bleed-through',short:'ECG bleed-through',hint:'Periodic QRS spikes on raw EEG'}
 ];
 function syncClinicalStates(){

@@ -100,7 +100,11 @@ try {
   await page.evaluate(() => { snapAll(); tlRun(30); });
   await page.click('#stateHypo');
   assert.equal(await page.getAttribute('#stateHypo', 'aria-pressed'), 'true');
-  assert.match(await page.textContent('#rText'), /Hypothermia/);
+  const hypoDesc = await page.textContent('#rText');
+  assert.match(hypoDesc, /Hypothermia/);
+  assert.match(hypoDesc, /exaggerated deep-hypothermia teaching pattern/i, 'Hypothermia observation labels exaggerated teaching pattern');
+  assert.match(hypoDesc, /1\.12 units\/°C.*Mathew 2001/i, 'Hypothermia observation cites Mathew 2001 strictly for 1.12/°C BIS association');
+  assert.match(hypoDesc, /Stecker 2001/i, 'Hypothermia observation cites Stecker 2001 for deep-hypothermia burst suppression');
   const hypoRes = await page.evaluate(() => {
     tlRun(150);
     const c = HIST.slice(-25);
@@ -211,6 +215,7 @@ try {
       return best != null ? best * 0.5 : NaN;
     };
     return {
+      txt: entry.txt,
       hasEvents: Array.isArray(entry.events) && entry.events.length > 0,
       startsNormothermic: !entry.m?.hypothermia,
       earlySef: meanSef(0, 18), lateSef: meanSef(105, 148),
@@ -218,6 +223,9 @@ try {
       earlySup: supCount(0, 18), lateSup: supCount(90, 148)
     };
   });
+  assert.match(hypoStrip.txt, /exaggerated deep-hypothermia teaching pattern/i, 'Hypothermia strip labels exaggerated teaching pattern');
+  assert.match(hypoStrip.txt, /1\.12 units\/°C.*Mathew 2001/i, 'Hypothermia strip cites Mathew 2001 strictly for 1.12/°C BIS association');
+  assert.match(hypoStrip.txt, /Stecker 2001/i, 'Hypothermia strip cites Stecker 2001 for deep-hypothermia burst suppression');
   assert.equal(hypoStrip.startsNormothermic, true, 'Hypothermia strip starts at normothermic baseline');
   assert.equal(hypoStrip.hasEvents, true, 'Hypothermia strip uses timed cooling event');
   assert.equal(hypoStrip.earlySup, 0, 'Hypothermia strip has no suppression during normothermic baseline');

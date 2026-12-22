@@ -286,6 +286,10 @@ chk('Stimulus at 0.57, delta arousal', 'BIS change (falls)', sd.bis - q57.bis, -
   chk('Hypothermia vs propofol 0.57', 'SEF95 drop Hz', hypo.sef - p57.sef, -8, -1.5);
   chk('Hypothermia vs propofol 0.57', 'alpha peak shift Hz', hypo.peak(6, 13) - p57.peak(6, 13), -3.5, -1);
   chk('Hypothermia vs propofol 0.57', 'SR rises (%)', hypo.sr - p57.sr, 5, 70);
+  // Light sedation (propofol 0.30): hypothermia slows without jumping abruptly into burst suppression
+  const p30 = run('propofol', 0.30, {}, 120, null, 2), hypo30 = run('propofol', 0.30, { hypothermia: true }, 120, null, 2);
+  chk('Hypothermia at propofol 0.30', 'BIS drops moderately', hypo30.bis - p30.bis, -22, -4);
+  chk('Hypothermia at propofol 0.30', 'SR stays near zero (%)', hypo30.sr, 0, 1);
   // Hypothermia teaching strip: normothermic baseline (0-20 s) -> progressive cooling (20-150 s)
   { const earlyC = [], lateC = [];
     for (let r = 0; r < 4; r++) {
