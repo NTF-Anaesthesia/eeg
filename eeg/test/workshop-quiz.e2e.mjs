@@ -93,6 +93,24 @@ try{
  assert.equal(j1.resetEnabled,true,'pump reset unlocked in debrief');
  assert.equal(await page.locator('#quizDebrief .quiz-jump[data-cp="0"]').getAttribute('aria-pressed'),'true');
  assert.match(await page.textContent('#quizJumpText'),/Paused at Checkpoint 1 \(05:45\)/);
+ // replay from CP1 (05:45) and pause around 05:50: status reports the actual paused position, not CP1 (05:45)
+ await page.click('#quizReplayBtn');
+ assert.equal(await page.evaluate(()=>paused),false,'Replay from CP1 resumes simulation');
+ await page.waitForFunction(()=>Math.round(simT-TL.t0)>=350);
+ await page.click('#quizReplayBtn');
+ const afterReplay=await page.evaluate(()=>({
+  t:Math.round(simT-TL.t0),
+  paused,
+  status:$('quizJumpText').textContent,
+  cp1Pressed:document.querySelector('#quizDebrief .quiz-jump[data-cp="0"]').getAttribute('aria-pressed'),
+  cp1Active:document.querySelector('#quizDebrief .quiz-cp[data-cp="0"]').classList.contains('active')
+ }));
+ assert.equal(afterReplay.paused,true,'Pause after replay pauses simulation');
+ assert.ok(afterReplay.t>=350,'simulation advanced past 05:45 to ~05:50: '+afterReplay.t);
+ assert.equal(afterReplay.status,`Paused at ${String(Math.floor(afterReplay.t/60)).padStart(2,'0')}:${String(afterReplay.t%60).padStart(2,'0')}`,'pause status reports actual paused position');
+ assert.doesNotMatch(afterReplay.status,/Checkpoint 1 \(05:45\)/,'pause status does not falsely report CP1 after replay');
+ assert.equal(afterReplay.cp1Pressed,'false','CP1 jump button no longer pressed after moving away');
+ assert.equal(afterReplay.cp1Active,false,'CP1 card no longer highlighted after moving away');
  // jump forward to Checkpoint 2 (11:30): arousal epoch restored cleanly
  await page.click('#quizDebrief .quiz-jump[data-cp="1"]');
  await page.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-690)<=2);
@@ -118,6 +136,65 @@ try{
  assert.ok(j3.bis>60,'CP3 emergence BIS elevated: '+j3.bis);
  // play again restarts the case with a fresh score
  await page.click('#quizAgain');s=await page.evaluate(()=>({case:story?.case,score:qz.score,max:qz.max,blind:masked(),debrief:qz.debrief}));assert.deepEqual(s,{case:'tci',score:0,max:0,blind:true,debrief:null});
+ // starting an EEG teaching example on the main page closes the previous quiz debrief instead of seeking a new timeline
+ await runTo(350);await card();await answer({phase:1,agent:0,arousal:0});await page.click('#quizNext');
+ await page.evaluate(()=>{tlRun(story.t0+1810-simT);TL.onJump(simT);});
+ await page.waitForSelector('#quizDebrief');
+ await page.click('#examplePlay');
+ await page.waitForFunction(()=>story?.lesson==='alpha');
+ const exState=await page.evaluate(()=>({hidden:$('quizCard').hidden,debrief:qz.debrief,lesson:story?.lesson,paused}));
+ assert.equal(exState.hidden,true,'starting a teaching example closes the previous quiz debrief');
+ assert.equal(exState.debrief,null,'previous debrief state cleared when teaching example starts');
+ assert.equal(exState.lesson,'alpha','teaching example is active');
+ assert.equal(exState.paused,false,'teaching example runs cleanly without stale debrief pause');
+ // timeline-ownership guard: if a debrief somehow outlives a timeline reset, clicking Jump refuses to seek and closes it
+ await page.selectOption('#caseChoice','tci');
+ await runTo(350);await card();await answer({phase:1,agent:0,arousal:0});await page.click('#quizNext');
+ await page.evaluate(()=>{tlRun(story.t0+1810-simT);TL.onJump(simT);});
+ await page.waitForSelector('#quizDebrief');
+ const staleGuard=await page.evaluate(()=>{
+  TL.t0=simT+10;TL.snaps=[{t:TL.t0,story:{t0:TL.t0,lesson:'alpha'}}];
+  if(paused)$('pause').click();
+  document.querySelector('#quizDebrief .quiz-jump[data-cp="0"]').click();
+  return {hidden:$('quizCard').hidden,debrief:qz.debrief,paused};
+ });
+ assert.equal(staleGuard.hidden,true,'stale debrief closes when Jump detects a foreign timeline');
+ assert.equal(staleGuard.debrief,null,'stale debrief cleared on timeline mismatch');
+ assert.equal(staleGuard.paused,false,'stale debrief Jump does not pause the new timeline');
+ // workshop page: pump Reset after jumping to CP1 must not corrupt a subsequent jump to CP2
+ await page.goto(BASE+'workshop/?case=tci&quiz=1');await ready();
+ await runTo(350);await card();await answer({phase:1,agent:0,arousal:0});await page.click('#quizNext');
+ await runTo(695);await card();await answer({phase:1,agent:0,arousal:1});await page.click('#quizNext');
+ await runTo(1505);await card();await answer({phase:3,agent:0,arousal:0});await page.click('#quizNext');
+ await runTo(1810);await page.waitForSelector('#quizDebrief');
+ await page.click('#quizDebrief .quiz-jump[data-cp="0"]');
+ await page.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-345)<=2);
+ const wsJ1=await page.evaluate(()=>({bis:Math.round(COLS.at(-1).bis),sef:Math.round(COLS.at(-1).sef),ce:pumpCe()}));
+ assert.ok(wsJ1.ce>2.5,'workshop CP1 propofol Ce restored before Reset: '+wsJ1.ce.toFixed(2));
+ await page.click('#pReset');
+ const afterReset=await page.evaluate(()=>({story,ce:pumpCe(),mg:PUMP.mg}));
+ assert.equal(afterReset.story,null,'pump Reset clears active case story');
+ assert.equal(afterReset.ce,0,'pump Reset zeroes propofol Ce');
+ await page.click('#quizDebrief .quiz-jump[data-cp="1"]');
+ await page.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-690)<=2);
+ const wsJ2=await page.evaluate(()=>({
+  t:Math.round(simT-TL.t0),
+  tNow:$('tNow').textContent,
+  paused,
+  caseId:story?.case||null,
+  ce:pumpCe(),
+  bis:Math.round(COLS.at(-1).bis),
+  sef:Math.round(COLS.at(-1).sef),
+  status:$('quizJumpText').textContent
+ }));
+ assert.ok(Math.abs(wsJ2.t-690)<=2,'workshop jump after Reset reaches CP2 (11:30): '+wsJ2.t);
+ assert.equal(wsJ2.tNow,'11:30','workshop readout shows 11:30 after Reset -> CP2 jump');
+ assert.equal(wsJ2.paused,true,'workshop CP2 jump pauses cleanly');
+ assert.equal(wsJ2.caseId,'tci','workshop CP2 jump restores active TCI case after pump Reset');
+ assert.ok(wsJ2.ce>2.5&&wsJ2.ce<4.5,'workshop CP2 jump restores propofol Ce (~3.5) after pump Reset: '+wsJ2.ce.toFixed(2));
+ assert.ok(wsJ2.bis>wsJ1.bis+5||wsJ2.sef>wsJ1.sef+2,`workshop CP2 arousal restored after Reset (BIS ${wsJ1.bis}->${wsJ2.bis}, SEF ${wsJ1.sef}->${wsJ2.sef})`);
+ assert.equal(wsJ2.status,'Paused at Checkpoint 2 (11:30)','workshop debrief status matches CP2');
+ await page.goto(BASE+'?workshop=1&case=tci&quiz=1');await ready();
  // cancelling mid-case after answering CP1 keeps quiz anonymous and opens no debrief
  await runTo(350);await card();await answer({phase:1,agent:0,arousal:0});await page.click('#quizNext');
  const midNeutral=await page.locator('#caseChoice option[value=tci]').textContent();

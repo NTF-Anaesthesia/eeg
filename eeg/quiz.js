@@ -116,6 +116,12 @@ function qzShow(){qCard.hidden=false;
  }
  qCard.scrollTop=0;const col=qCard.closest('.panel');if(col)col.scrollTop=0;if(innerWidth<=560)stage.scrollIntoView({block:'start'});
  requestAnimationFrame(()=>{const b=qCard.querySelector('#quizForm .quiz-actions');if(b&&b.getBoundingClientRect().bottom>innerHeight)b.scrollIntoView({block:'nearest'});});}
+function qzDebriefValid(){
+ if(!qz.debrief||qz.debrief.t0==null)return false;
+ if(TL.t0!==qz.debrief.t0)return false;
+ const first=TL.snaps[0];
+ return !!(first&&first.t===qz.debrief.t0&&first.story?.case===qz.debrief.id);
+}
 function qzSummary(){const id=qz.case,cps=QUIZ[id]||[],n=cps.length,label=CASES[id]?.label||'',caseT0=TL.t0;qz.open=true;
  const line=qz.max?`You scored ${qz.score} of ${qz.max}.`:'No checkpoints answered.';
  const items=cps.map((cp,i)=>{
@@ -144,31 +150,44 @@ function qzSummary(){const id=qz.case,cps=QUIZ[id]||[],n=cps.length,label=CASES[
   (items?`<ol class="quiz-debrief" id="quizDebrief">${items}</ol>`:'')+
   `<p class="quiz-note">The patterns are a teaching approximation from population data; real patients vary. Tap Reveal to see the index again.</p>`+
   `<div class="quiz-actions"><button type="button" id="quizAgain">Play again</button><button type="button" id="quizDone">Close</button></div>`;
- qz.case=null;qz.ended=true;qz.debrief={id,t0:caseT0,activeCp:-1};
+ qz.case=null;qz.ended=true;qz.debrief={id,t0:caseT0,activeCp:-1,cpKey:null,snaps:TL.snaps.slice(),events:TL.events.slice(),max:TL.max,histL:HIST.slice(),histR:R.HIST.slice(),pumpHist:typeof PUMP!=='undefined'?PUMP.hist.slice():[]};
  const syncJumpBar=()=>{
+  if(qz.debrief&&!qzDebriefValid()){qzClose();return;}
   const bar=$('quizJumpBar'),txt=$('quizJumpText'),btn=$('quizReplayBtn');
   if(!bar||!qz.debrief||qz.debrief.activeCp<0)return;
   const cpIdx=qz.debrief.activeCp,cp=cps[cpIdx];if(!cp)return;
   const tLabel=qzFmt(cp.at);bar.hidden=false;
-  txt.textContent=TL.busy?`Jumping to Checkpoint ${cpIdx+1} (${tLabel})…`:(paused?`Paused at Checkpoint ${cpIdx+1} (${tLabel})`:`Playing from Checkpoint ${cpIdx+1} (${tLabel})`);
+  if(TL.busy){
+   txt.textContent=`Jumping to Checkpoint ${cpIdx+1} (${tLabel})…`;
+  }else{
+   const now=Math.max(0,Math.round(simT-qz.debrief.t0)),nowLabel=qzFmt(now);
+   const onCase=story&&story.case===qz.debrief.id;
+   const matchIdx=onCase?cps.findIndex((c,k)=>Math.abs(now-c.at)<=1&&(k!==cpIdx||qz.debrief.cpKey==null||tlKey()===qz.debrief.cpKey)):-1;
+   qCard.querySelectorAll('.quiz-cp').forEach((li,k)=>li.classList.toggle('active',k===matchIdx));
+   qCard.querySelectorAll('.quiz-jump').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.cp===matchIdx)));
+   if(paused)txt.textContent=matchIdx>=0?`Paused at Checkpoint ${matchIdx+1} (${qzFmt(cps[matchIdx].at)})`:`Paused at ${nowLabel}`;
+   else txt.textContent=matchIdx>=0?`Playing from Checkpoint ${matchIdx+1} (${qzFmt(cps[matchIdx].at)})`:`Playing at ${nowLabel}`;
+  }
   if(btn){btn.disabled=!!TL.busy;btn.textContent=paused?'Replay':'Pause';btn.setAttribute('aria-pressed',String(!paused));}
  };
  qzDebriefSync=syncJumpBar;
  qCard.querySelectorAll('.quiz-jump').forEach(btn=>btn.addEventListener('click',()=>{
-  if(TL.busy||TL.lock||!qz.debrief||qz.debrief.t0==null)return;
+  if(TL.busy||TL.lock)return;
+  if(!qzDebriefValid()){qzClose();return;}
   const cpIdx=+btn.dataset.cp,at=+btn.dataset.at;
-  qz.debrief.activeCp=cpIdx;
+  qz.debrief.activeCp=cpIdx;qz.debrief.cpKey=null;
   qCard.querySelectorAll('.quiz-cp').forEach((li,k)=>li.classList.toggle('active',k===cpIdx));
   qCard.querySelectorAll('.quiz-jump').forEach(b=>{b.setAttribute('aria-pressed',String(+b.dataset.cp===cpIdx));b.disabled=true;});
-  syncJumpBar();
   if(stage&&stage.getBoundingClientRect().top<0)stage.scrollIntoView({block:'start'});
-  const started=tlJump(qz.debrief.t0+at,{pause:true,onDone:()=>{
+  const started=tlJump(qz.debrief.t0+at,{pause:true,restore:qz.debrief,onDone:()=>{
+   if(qz.debrief)qz.debrief.cpKey=tlKey();
    qCard.querySelectorAll('.quiz-jump').forEach(b=>{b.disabled=false;});
    syncJumpBar();
   }});
+  syncJumpBar();
   if(!started){qCard.querySelectorAll('.quiz-jump').forEach(b=>{b.disabled=false;});syncJumpBar();}
  }));
- $('quizReplayBtn').addEventListener('click',()=>{if(TL.busy)return;const p=$('pause');if(p)p.click();syncJumpBar();});
+ $('quizReplayBtn').addEventListener('click',()=>{if(TL.busy)return;if(!qzDebriefValid()){qzClose();return;}const p=$('pause');if(p)p.click();syncJumpBar();});
  qzUI();qzShow();
  $('quizAgain').onclick=()=>{qzClose();startCase(id);};$('quizDone').onclick=()=>qzClose();$('quizTitle').focus({preventScroll:true});}
 // start a case with the quiz: blinded, drug details hidden, checkpoints armed
@@ -190,7 +209,7 @@ const qzTick=()=>{if(!qz.case||qz.open||TL.busy)return;
  if(last>=0)qzAsk(last);};
 (function qzLoop(){requestAnimationFrame(qzLoop);qzTick();})();
 qCard.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();}});
-TL.onJump=()=>{if(!qz.case||!story||story.case!==qz.case)return;const t=simT-story.t0;(QUIZ[qz.case]||[]).forEach((c,i)=>{if(c.at<=t)qz.done.add(i);});};
+TL.onJump=()=>{if(qz.case&&story&&story.case===qz.case){const t=simT-story.t0;(QUIZ[qz.case]||[]).forEach((c,i)=>{if(c.at<=t)qz.done.add(i);});}if(qzDebriefSync)qzDebriefSync();};
 // a quiz deep link: the case started (cases.js) before the quiz was armed, so clear its first caption
 if(wsParams.get('quiz')==='1'){qz.on=true;qzUI();if(story?.case){qzReset(story.case);setBlind(true);qzUI();$('storyCap').textContent='';}}
 // ----- locks (QA pass, 25 Nov 2026) -----

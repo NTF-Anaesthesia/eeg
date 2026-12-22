@@ -46,19 +46,25 @@ function tlAfter(){dirty=true;
 function tlSyncPause(state){paused=!!state;const p=$('pause');
  if(p){p.setAttribute('aria-pressed',String(paused));if(typeof syncPlayback==='function')syncPlayback();else p.textContent=paused?'Resume':'Pause';}}
 // jump to sim time T (seconds); back: restore and run on to T; forward: run on. Long runs go in slices so the page stays alive.
-// opts: { pause?: boolean, onDone?: (T: number) => void }
+// opts: { pause?: boolean, onDone?: (T: number) => void, restore?: { snaps, events, max, histL, histR, pumpHist } }
 function tlJump(T,opts){if(TL.busy||TL.lock)return false; // TL.lock: the workshop quiz (quiz.js)
  const pauseAfter=opts&&typeof opts.pause==='boolean'?opts.pause:null;
- const base=TL.t0??0;T=base+Math.round(T-base);const lo=TL.snaps.length?TL.snaps[0].t:simT;T=Math.max(lo,T);
- if(Math.abs(T-simT)<1){if(pauseAfter!=null)tlSyncPause(pauseAfter);tlAfter();if(opts&&typeof opts.onDone==='function')opts.onDone(T);return true;}
+ const restore=opts&&opts.restore&&opts.restore.snaps&&opts.restore.snaps.length?opts.restore:null;
+ const snaps=restore?restore.snaps:TL.snaps;
+ const base=TL.t0??0;T=base+Math.round(T-base);const lo=snaps.length?snaps[0].t:simT;T=Math.max(lo,T);
+ if(!restore&&Math.abs(T-simT)<1){if(pauseAfter!=null)tlSyncPause(pauseAfter);tlAfter();if(opts&&typeof opts.onDone==='function')opts.onDone(T);return true;}
  TL.busy=true;const wasPaused=paused;paused=true;tlBusyUI(true);
  const finish=()=>{TL.busy=false;tlSyncPause(pauseAfter!=null?pauseAfter:wasPaused);tlBusyUI(false);tlAfter();if(typeof TL.onJump==='function')TL.onJump(T);if(opts&&typeof opts.onDone==='function')opts.onDone(T);}; // onJump: the quiz skips checkpoints it passed
- if(T<simT){let i=TL.snaps.length-1;while(i>0&&TL.snaps[i].t>T-20)i--;const s=TL.snaps[i];
+ if(restore||T<simT){let i=snaps.length-1;while(i>0&&snaps[i].t>T-20)i--;const s=snaps[i];
   stopStory();tlSetUi(s.ui);
+  if(restore){if(restore.histL)HIST=restore.histL.filter(c=>c.n<=s.L.lastN);if(restore.histR)R.HIST=restore.histR.filter(c=>c.n<=s.R.lastN);}
   tlSetChan(s.L,mods);swapCh();try{tlSetChan(s.R,modsR);}finally{swapCh();}
   simT=s.t; // pumpLoad trims concentration history at the restored time
+  if(restore&&restore.pumpHist&&typeof PUMP!=='undefined')PUMP.hist=restore.pumpHist.filter(h=>h.t<=simT);
   if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();if(typeof PUMP!=='undefined')PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
-  TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);$('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)
+  if(restore){TL.snaps=snaps.slice(0,i+1);TL.events=restore.events?restore.events.filter(t=>t<=simT):[];if(restore.max>TL.max)TL.max=restore.max;}
+  else{TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);}
+  $('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)
  let left=Math.round(T-simT);const total=Math.max(1,left);
  const slice=()=>{const n=Math.min(left,60);tlRun(n);left-=n;tlDraw();const tn=$('tNow');tn._t=null;tn.textContent=`${Math.round(100*(1-left/total))}%`;if(left>0)setTimeout(slice,0);else finish();};
  slice();return true;}
