@@ -49,7 +49,8 @@ function syncLearning(){
  $('examplePlay').disabled=TL.busy;
 }
 function startLearningExample(key){
- if(TL.busy)return;stopStory();learningFocus=key;
+ if(TL.busy)return;if(typeof qz!=='undefined'&&(qz.case||qz.open||qz.debrief)){qzReset(null);qzUI();}
+ stopStory();learningFocus=key;
  const overlays={emg:mods.emg,diathermy:mods.diathermy};
  nmReset();setNmb('off');mods.blink=mods.warmer=false;eng.stT=R.eng.stT=0;
  $('depth').value=EEG_LESSONS[key].steps[0].d*100;setDrug('propofol');snapAll();
