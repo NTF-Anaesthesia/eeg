@@ -201,4 +201,94 @@ function makeCols(count, { bis = 45, sef = 14.2, mf = 6.4, emg = 31, bsr = 0, sq
   assert.equal(fresh.snap.seq, 1, 'sequence resets to 1 after clear');
 }
 
-console.log('PASS pin-compare unit checks: cloning/immutability, blind BIS stripping & masking, poor-signal/disc, cap=4, remove/clear');
+// 6. BIS Advance Case Review: strips raw EEG and records unavailable notice so live EEG is never mixed with review DSA/metrics
+{
+  const cols = makeCols(60, { bis: 45, sef: 14.5, mf: 6.2, emg: 31, bsr: 0, sqi: 98 });
+  const liveFlatEeg = new Float32Array(512).fill(0);
+  const rvSnap = M.createSnapshot({
+    skin: 'advance',
+    elapsedSec: 201,
+    cols,
+    eeg: liveFlatEeg,
+    latest: cols[cols.length - 1],
+    sef: 14.5,
+    mf: 6.2,
+    reviewMode: true,
+    isBlinded: false,
+  });
+
+  assert.equal(rvSnap.reviewMode, true, 'Case Review snapshot records reviewMode=true');
+  assert.equal(rvSnap.eeg.length, 0, 'Case Review snapshot strips raw EEG even if buffer was passed');
+  assert.equal(rvSnap.eegUnavailable, 'Raw EEG not stored in review');
+  assert.equal(rvSnap.dsa.length, 60, 'Case Review snapshot keeps historical DSA columns');
+  assert.equal(rvSnap.bis, 45);
+  assert.equal(rvSnap.sr, 0);
+}
+
+// 7. SedLine monitor skin: records skin, computes PSi and EMG % matching sedVals/sedFmt, and obeys blind masking
+{
+  assert.equal(M.psiOfBis(44), 30, 'psiOf(44) = round(1.25*44 - 25) = 30');
+  assert.equal(M.psiOfBis(100), 100);
+  assert.equal(M.psiOfBis(10), 0);
+  assert.equal(M.sedEmgPct(30, 34, 22), 0, '30 dB EMG maps to 0% on SedLine Normal sensitivity');
+  assert.equal(M.sedEmgPct(45, 34, 22), 50, '45 dB EMG maps to 50% on SedLine Normal sensitivity');
+  assert.equal(M.sedEmgPct(39, 31, 16), 50, '39 dB EMG maps to 50% on SedLine Maximum sensitivity');
+
+  const colsL = makeCols(40, { bis: 44, sef: 14.2, mf: 6.1, emg: 30, bsr: 0, sqi: 98 });
+  const colsR = makeCols(40, { bis: 46, sef: 14.8, mf: 6.3, emg: 45, bsr: 4, sqi: 98 });
+  const sedSnap = M.createSnapshot({
+    skin: 'sedline',
+    elapsedSec: 180,
+    cols: colsL,
+    eeg: [1, 2, 3, 4],
+    latest: colsL[colsL.length - 1],
+    latestL: colsL[colsL.length - 1],
+    latestR: colsR[colsR.length - 1],
+    artfPct: 0,
+    emgOff: 34,
+    emgSpan: 22,
+    bilateral: true,
+    isBlinded: false,
+  });
+
+  assert.equal(sedSnap.skin, 'sedline');
+  assert.equal(sedSnap.skinLabel, 'SedLine');
+  assert.equal(sedSnap.indexLabel, 'PSi');
+  assert.equal(sedSnap.emgUnit, '%');
+  assert.equal(sedSnap.bis, null, 'SedLine snapshot never stores a BIS index');
+  assert.equal(sedSnap.psi, 31, 'PSi uses bilateral BIS average (45 -> round(1.25*45-25) = 31)');
+  assert.equal(sedSnap.emg, 50, 'EMG % uses max of left (0%) and right (50%)');
+  assert.equal(sedSnap.sr, 2, 'SR averages bilateral BSR (0 and 4 -> 2) rounded to nearest 2%');
+
+  const sedFmtUnblinded = M.formatMetrics(sedSnap, false);
+  assert.equal(sedFmtUnblinded.indexLabel, 'PSi');
+  assert.equal(sedFmtUnblinded.index, '31');
+  assert.equal(sedFmtUnblinded.emg, '50%', 'SedLine EMG formatted in % (not dB)');
+  assert.equal(sedFmtUnblinded.sr, '2%');
+
+  const sedFmtWhileBlinded = M.formatMetrics(sedSnap, true);
+  assert.equal(sedFmtWhileBlinded.index, M.PIN_MASK, 'Unblinded SedLine pin masks PSi while blinded');
+  assert.equal(sedFmtWhileBlinded.bisMasked, true);
+
+  // SedLine pinned while blinded strips PSi at capture and never reveals it later
+  const sedBlindSnap = M.createSnapshot({
+    skin: 'sedline',
+    elapsedSec: 210,
+    cols: colsL,
+    eeg: [1, 2, 3, 4],
+    latest: colsL[colsL.length - 1],
+    latestL: colsL[colsL.length - 1],
+    latestR: colsR[colsR.length - 1],
+    artfPct: 0,
+    isBlinded: true,
+  });
+  assert.equal(sedBlindSnap.psi, null, 'Blinded SedLine pin strips PSi at capture time');
+  assert.equal(sedBlindSnap.bisMasked, true);
+  assert.equal(M.formatMetrics(sedBlindSnap, false).index, M.PIN_MASK, 'Blinded SedLine pin stays masked after Reveal');
+
+  // High artefact (>50%) blanks PSi matching sedVals
+  const highArtf = M.computeSedLineMetrics(colsL[0], colsR[0], 60, 34, 22);
+  assert.equal(highArtf.psi, null, 'PSi blanks when artefact > 50%');
+}
+
+console.log('PASS pin-compare unit checks: cloning/immutability, blind BIS/PSi stripping & masking, poor-signal/disc, Case Review EEG omission, SedLine PSi/EMG%, cap=4, remove/clear');

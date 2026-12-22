@@ -62,21 +62,86 @@
     return out;
   }
 
-  // Build an immutable epoch snapshot. When isBlinded is true, BIS is NEVER stored in the snapshot object.
+  const SKIN_LABELS = {
+    advance: 'BIS Advance',
+    sedline: 'SedLine',
+    vista: 'BIS Vista',
+    philips: 'IntelliVue',
+    classic: 'Teaching',
+  };
+
+  function psiOfBis(b) {
+    return b == null || !Number.isFinite(b) ? null : clamp(Math.round(1.25 * b - 25), 0, 100);
+  }
+
+  function sedEmgPct(emgDb, emgOff, emgSpan) {
+    if (emgDb == null || !Number.isFinite(emgDb)) return null;
+    const off = Number.isFinite(emgOff) ? emgOff : 34;
+    const span = Number.isFinite(emgSpan) && emgSpan > 0 ? emgSpan : 22;
+    return clamp(Math.round(((emgDb - off) * 100) / span), 0, 100);
+  }
+
+  // Compute SedLine display values (PSi, EMG %, bilateral SR, SEFL/SEFR) matching sedVals/sedFmt in sed-draw.js.
+  function computeSedLineMetrics(l, r, artfPct, emgOff, emgSpan) {
+    if (!l && !r) return null;
+    const lc = l || r;
+    const rc = r || l;
+    const blankL = !lc || lc.sqi < 15 || lc.bis == null;
+    const blankR = !rc || rc.sqi < 15 || rc.bis == null;
+    const bl = blankL ? null : lc.bis;
+    const br = blankR ? null : rc.bis;
+    const m = bl != null && br != null ? (bl + br) / 2 : (bl != null ? bl : br);
+    const artf = Number.isFinite(artfPct) ? artfPct : 0;
+    const psi = m == null || artf > 50 ? null : psiOfBis(m);
+    const emgL = sedEmgPct(lc.emg, emgOff, emgSpan);
+    const emgR = sedEmgPct(rc.emg, emgOff, emgSpan);
+    const emg = emgL != null && emgR != null ? Math.max(emgL, emgR) : (emgL != null ? emgL : emgR);
+    const sr = Number.isFinite(lc.bsr) && Number.isFinite(rc.bsr)
+      ? Math.round(((lc.bsr + rc.bsr) / 2) / 2) * 2
+      : (Number.isFinite(lc.bsr) ? Math.round(lc.bsr / 2) * 2 : null);
+    const sefl = !blankL && Number.isFinite(lc.sef) ? lc.sef : null;
+    const sefr = !blankR && Number.isFinite(rc.sef) ? rc.sef : null;
+    return { psi, emg, sr, artf, sefl, sefr, blank: blankL && blankR };
+  }
+
+  // Build an immutable epoch snapshot. When isBlinded is true, numeric BIS/PSi is NEVER stored in the snapshot object.
   function createSnapshot(input) {
     const src = input || {};
+    const skin = typeof src.skin === 'string' && src.skin ? src.skin : 'advance';
+    const isSedLine = skin === 'sedline';
     const isBlinded = !!src.isBlinded;
     const disc = !!src.disc;
+    const reviewMode = !!src.reviewMode;
+    const eegUnavailable = src.eegUnavailable || (reviewMode ? 'Raw EEG not stored in review' : '');
     const latest = src.latest || null;
     const sqi = latest && Number.isFinite(latest.sqi) ? Math.round(latest.sqi) : null;
     const poorSignal = !disc && (!latest || (sqi != null && sqi < 15));
     const blank = disc || poorSignal;
 
-    const rawBis = !blank && latest && Number.isFinite(latest.bis) ? Math.round(latest.bis) : null;
-    const sef95 = !blank && Number.isFinite(src.sef) ? src.sef : (!blank && latest && Number.isFinite(latest.sef) ? latest.sef : null);
-    const mf = !blank && Number.isFinite(src.mf) ? src.mf : (!blank && latest && Number.isFinite(latest.mf) ? latest.mf : null);
-    const emg = !disc && latest && Number.isFinite(latest.emg) ? Math.round(latest.emg) : null;
-    const sr = !blank && latest && Number.isFinite(latest.bsr) ? Math.round(latest.bsr) : null;
+    let rawBis = !blank && latest && Number.isFinite(latest.bis) ? Math.round(latest.bis) : null;
+    let rawPsi = null;
+    let sef95 = !blank && Number.isFinite(src.sef) ? src.sef : (!blank && latest && Number.isFinite(latest.sef) ? latest.sef : null);
+    let mf = !blank && Number.isFinite(src.mf) ? src.mf : (!blank && latest && Number.isFinite(latest.mf) ? latest.mf : null);
+    let emg = !disc && latest && Number.isFinite(latest.emg) ? Math.round(latest.emg) : null;
+    let sr = !blank && latest && Number.isFinite(latest.bsr) ? Math.round(latest.bsr) : null;
+
+    if (isSedLine) {
+      rawBis = null;
+      const sed = src.sed || computeSedLineMetrics(src.latestL || latest, src.latestR || latest, src.artfPct, src.emgOff, src.emgSpan);
+      if (disc || !sed) {
+        rawPsi = null;
+        emg = null;
+        sr = null;
+        sef95 = null;
+        mf = null;
+      } else {
+        rawPsi = Number.isFinite(sed.psi) ? Math.round(sed.psi) : null;
+        emg = Number.isFinite(sed.emg) ? Math.round(sed.emg) : null;
+        sr = Number.isFinite(sed.sr) ? Math.round(sed.sr / 2) * 2 : null;
+        if (Number.isFinite(sed.sefl)) sef95 = sed.sefl;
+        else if (sed.sefl === null) sef95 = null;
+      }
+    }
 
     const dbLo = Number.isFinite(src.dbLo) ? src.dbLo : -3;
     const dbHi = Number.isFinite(src.dbHi) ? src.dbHi : 31;
@@ -87,6 +152,10 @@
     return {
       id: src.id || 1,
       seq: src.seq || 1,
+      skin,
+      skinLabel: SKIN_LABELS[skin] || skin,
+      indexLabel: isSedLine ? 'PSi' : 'BIS',
+      emgUnit: isSedLine ? '%' : 'dB',
       elapsedSec: Math.max(0, Math.round(Number.isFinite(src.elapsedSec) ? src.elapsedSec : 0)),
       timestamp: formatElapsed(src.elapsedSec),
       side: src.side === 'R' ? 'R' : 'L',
@@ -97,10 +166,14 @@
       eegScale,
       fs,
       eegSecs,
+      reviewMode,
+      eegUnavailable,
       dsa: disc ? [] : cloneDsaColumns(src.cols, src.dsaSecs || PIN_DSA_SECS, PIN_NB),
-      eeg: disc ? new Float32Array(0) : cloneEegWindow(src.eeg, eegSecs, fs),
-      // Defense in depth: strip numeric BIS at capture time when blinded so it cannot exist in memory or DOM.
+      // Never capture or store live raw EEG when disconnected or when pinning from Case Review history.
+      eeg: (disc || reviewMode) ? new Float32Array(0) : cloneEegWindow(src.eeg, eegSecs, fs),
+      // Defense in depth: strip numeric BIS/PSi at capture time when blinded so it cannot exist in memory or DOM.
       bis: isBlinded ? null : rawBis,
+      psi: isBlinded ? null : rawPsi,
       bisMasked: isBlinded,
       sef95,
       mf,
@@ -116,16 +189,22 @@
   }
 
   // Format display metrics for a pinned snapshot.
-  // Masks BIS if the snapshot was pinned while blinded OR if the simulator is currently blinded.
+  // Masks BIS/PSi if the snapshot was pinned while blinded OR if the simulator is currently blinded.
   function formatMetrics(snap, currentlyBlinded) {
+    const isSedLine = snap.skin === 'sedline';
+    const indexLabel = snap.indexLabel || (isSedLine ? 'PSi' : 'BIS');
+    const emgUnit = snap.emgUnit || (isSedLine ? '%' : 'dB');
     const maskBis = !!(snap.bisMasked || currentlyBlinded);
-    const bisText = maskBis ? PIN_MASK : (snap.bis != null ? String(snap.bis) : '--');
+    const rawIdx = isSedLine ? snap.psi : snap.bis;
+    const idxText = maskBis ? PIN_MASK : (rawIdx != null ? String(rawIdx) : '--');
     const sefText = snap.sef95 != null ? snap.sef95.toFixed(1) + ' Hz' : '--';
     const mfText = snap.mf != null ? snap.mf.toFixed(1) + ' Hz' : '--';
-    const emgText = snap.emg != null ? snap.emg + ' dB' : '--';
+    const emgText = snap.emg != null ? (emgUnit === '%' ? snap.emg + '%' : snap.emg + ' ' + emgUnit) : '--';
     const srText = snap.sr != null ? snap.sr + '%' : '--';
     return {
-      bis: bisText,
+      indexLabel,
+      index: idxText,
+      bis: idxText,
       bisMasked: maskBis,
       sef95: sefText,
       mf: mfText,
@@ -174,6 +253,9 @@
     PIN_NB,
     PIN_MASK,
     formatElapsed,
+    psiOfBis,
+    sedEmgPct,
+    computeSedLineMetrics,
     cloneDsaColumns,
     cloneEegWindow,
     createSnapshot,
@@ -259,7 +341,7 @@
     '<div class="pin-grid" id="pinGrid" role="list" aria-label="Pinned EEG epoch snapshots"></div>' +
     '<div class="pin-foot">' +
       '<span>Static snapshots (last 90 s DSA + 4 s raw EEG) for side-by-side comparison.</span>' +
-      '<span id="pinBlindNote" hidden>Blinded mode active: BIS is masked on pinned cards.</span>' +
+      '<span id="pinBlindNote" hidden>Blinded mode active: BIS / PSi is masked on pinned cards.</span>' +
     '</div>';
 
   function isStackedMain() {
@@ -322,6 +404,7 @@
   }
 
   function readLiveEpoch() {
+    const skin = typeof mon !== 'undefined' && mon.skin ? mon.skin : 'advance';
     const side = effectiveSide();
     const isRight = side === 'R';
     const bi = isBilateralActive();
@@ -334,44 +417,71 @@
     let disc = false;
     let statusText = '';
     let elapsedSec = 0;
+    let reviewMode = false;
+    let eegUnavailable = '';
+    let sed = null;
 
     if (typeof simT !== 'undefined' && Number.isFinite(simT)) {
       const t0 = typeof TL !== 'undefined' && TL.t0 != null ? TL.t0 : 0;
       elapsedSec = Math.max(0, simT - t0);
     }
 
-    if (typeof mon !== 'undefined' && mon.skin === 'advance' && typeof ADV !== 'undefined') {
-      if (ADV.review && ADV.review.t != null && typeof advHist === 'function' && typeof advLb === 'function') {
+    if (skin === 'advance' && typeof ADV !== 'undefined') {
+      if (ADV.review && typeof advHist === 'function' && typeof advLb === 'function') {
+        reviewMode = true;
+        eegUnavailable = 'Raw EEG not stored in review';
+        const reviewT = ADV.review.t != null ? ADV.review.t : ADV.review.now;
         const h = advHist(side);
-        const end = Math.min(h.length, advLb(h, ADV.review.t) + 1);
+        const end = Math.min(h.length, advLb(h, reviewT) + 1);
         cols = h.slice(Math.max(0, end - PIN_DSA_SECS), end);
-        if (typeof advSideVals === 'function') {
+        eeg = [];
+        if (ADV.review.t != null && typeof advSideVals === 'function') {
           const v = advSideVals(side);
           sef = v ? v.sef : null;
           mf = v ? v.mf : null;
+        } else {
+          const lastRv = cols.length ? cols[cols.length - 1] : null;
+          sef = lastRv && Number.isFinite(lastRv.sef) ? lastRv.sef : null;
+          mf = lastRv && Number.isFinite(lastRv.mf) ? lastRv.mf : null;
         }
         const t0 = typeof TL !== 'undefined' && TL.t0 != null ? TL.t0 : 0;
-        elapsedSec = Math.max(0, ADV.review.t - t0);
+        elapsedSec = Math.max(0, reviewT - t0);
       } else if (ADV.disc) {
         disc = true;
         statusText = 'Disconnected';
       }
     }
 
-    if (typeof mon !== 'undefined' && mon.skin === 'sedline' && typeof SED !== 'undefined' && SED.sim) {
-      if (SED.sim.disc || SED.sim.none || SED.sim.off) {
+    if (skin === 'sedline' && typeof SED !== 'undefined') {
+      if (SED.sim && (SED.sim.disc || SED.sim.none || SED.sim.off)) {
         disc = true;
         statusText = SED.sim.disc ? 'Disconnected' : SED.sim.none ? 'No sensor' : 'Sensor off';
+      }
+      if (typeof sedNums === 'function') {
+        const sn = sedNums();
+        if (sn && sn.v) {
+          sed = {
+            psi: sn.blank ? null : sn.v.psi,
+            emg: sn.blank ? null : sn.v.emg,
+            sr: sn.blank ? null : sn.v.sr,
+            sefl: sn.blank ? null : sn.v.sefl,
+            sefr: sn.blank ? null : sn.v.sefr,
+            artf: sn.v.artf,
+          };
+        }
       }
     }
 
     const latest = cols.length ? cols[cols.length - 1] : null;
-    const palette = typeof mon !== 'undefined' && mon.skin === 'advance' ? 'advance' : 'turbo';
+    const latestL = typeof COLS !== 'undefined' && COLS.length ? COLS[COLS.length - 1] : latest;
+    const latestR = typeof R !== 'undefined' && R.COLS && R.COLS.length ? R.COLS[R.COLS.length - 1] : null;
+    const palette = skin === 'advance' ? 'advance' : 'turbo';
     const dbLo = typeof mon !== 'undefined' && Number.isFinite(mon.dbLo) ? mon.dbLo : -3;
     const dbHi = typeof mon !== 'undefined' && Number.isFinite(mon.dbHi) ? mon.dbHi : 31;
     const eegScale = typeof mon !== 'undefined' && Number.isFinite(mon.scale) ? mon.scale : 50;
 
     return {
+      skin,
       elapsedSec,
       side,
       bilateral: bi,
@@ -385,9 +495,14 @@
       cols,
       eeg,
       latest,
+      latestL,
+      latestR,
+      sed,
       sef,
       mf,
       disc,
+      reviewMode,
+      eegUnavailable,
       statusText,
       isBlinded: isCurrentlyBlinded(),
     };
@@ -575,12 +690,17 @@
     }
 
     const eeg = snap.eeg;
-    if (snap.disc || !eeg || !eeg.length) {
+    if (snap.disc || snap.reviewMode || !eeg || !eeg.length) {
       ctx.font = '600 10px "JetBrains Mono", ui-monospace, monospace';
-      ctx.fillStyle = '#ffb454';
+      ctx.fillStyle = snap.reviewMode ? '#9ab0ce' : '#ffb454';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(snap.disc ? (snap.statusText || 'Sensor disconnected') : 'No raw EEG', w / 2, h / 2);
+      const msg = snap.disc
+        ? (snap.statusText || 'Sensor disconnected')
+        : snap.reviewMode
+          ? (snap.eegUnavailable || 'Raw EEG not stored in review')
+          : 'No raw EEG';
+      ctx.fillText(msg, w / 2, h / 2);
       return;
     }
 
@@ -640,24 +760,30 @@
       const card = gridEl.querySelector(`.pin-card[data-pin-id="${snap.id}"]`);
       if (!card) continue;
       const m = formatMetrics(snap, nowBlinded);
-      const bisCell = card.querySelector('[data-metric="bis"]');
-      if (bisCell) {
-        const valEl = bisCell.querySelector('.pin-m-val');
-        if (valEl && valEl.textContent !== m.bis) valEl.textContent = m.bis;
-        bisCell.classList.toggle('is-masked', m.bisMasked);
-        bisCell.dataset.bisState = m.bisMasked ? 'masked' : (snap.bis != null ? 'shown' : 'blank');
-        bisCell.setAttribute('aria-label', m.bisMasked ? 'BIS masked' : ('BIS ' + m.bis));
+      card.dataset.bisMasked = String(m.bisMasked);
+      const idxCell = card.querySelector('[data-metric-role="index"]');
+      if (idxCell) {
+        const rawIdx = snap.skin === 'sedline' ? snap.psi : snap.bis;
+        const valEl = idxCell.querySelector('.pin-m-val');
+        if (valEl && valEl.textContent !== m.index) valEl.textContent = m.index;
+        idxCell.classList.toggle('is-masked', m.bisMasked);
+        idxCell.dataset.bisState = m.bisMasked ? 'masked' : (rawIdx != null ? 'shown' : 'blank');
+        idxCell.setAttribute('aria-label', m.bisMasked ? (m.indexLabel + ' masked') : (m.indexLabel + ' ' + m.index));
       }
     }
   }
 
   function buildCard(snap, nowBlinded) {
     const m = formatMetrics(snap, nowBlinded);
+    const isSedLine = snap.skin === 'sedline';
+    const rawIdx = isSedLine ? snap.psi : snap.bis;
     const card = document.createElement('article');
     card.className = 'pin-card';
     card.setAttribute('role', 'listitem');
     card.dataset.pinId = String(snap.id);
     card.dataset.pinSeq = String(snap.seq);
+    card.dataset.skin = snap.skin || 'advance';
+    card.dataset.review = snap.reviewMode ? 'true' : 'false';
     card.dataset.timestamp = snap.timestamp;
     card.dataset.bisMasked = String(m.bisMasked);
 
@@ -674,6 +800,20 @@
     timeEl.textContent = snap.timestamp;
     meta.append(title, timeEl);
 
+    if (snap.skin && snap.skin !== 'advance') {
+      const skinChip = document.createElement('span');
+      skinChip.className = 'pin-chip-skin';
+      skinChip.textContent = snap.skinLabel || snap.skin;
+      skinChip.title = `Captured from ${snap.skinLabel || snap.skin}`;
+      meta.append(skinChip);
+    }
+    if (snap.reviewMode) {
+      const rvChip = document.createElement('span');
+      rvChip.className = 'pin-chip-source';
+      rvChip.textContent = 'Review';
+      rvChip.title = 'Captured from Case Review history';
+      meta.append(rvChip);
+    }
     if (snap.bilateral) {
       const sideBadge = document.createElement('span');
       sideBadge.className = 'pin-chip-side';
@@ -707,20 +847,28 @@
     dsaCv.setAttribute('role', 'img');
     dsaCv.setAttribute('aria-label', `Pinned DSA strip at ${snap.timestamp}`);
 
-    const eegCv = document.createElement('canvas');
-    eegCv.className = 'pin-eeg-cv';
-    eegCv.height = 64;
-    eegCv.setAttribute('role', 'img');
-    eegCv.setAttribute('aria-label', `Pinned raw EEG trace at ${snap.timestamp}`);
-
-    plots.append(dsaCv, eegCv);
+    if (snap.reviewMode || snap.eegUnavailable) {
+      const eegMsg = document.createElement('div');
+      eegMsg.className = 'pin-eeg-unavailable';
+      eegMsg.dataset.reason = snap.reviewMode ? 'review' : 'unavailable';
+      eegMsg.textContent = snap.eegUnavailable || 'Raw EEG not stored in review';
+      plots.append(dsaCv, eegMsg);
+    } else {
+      const eegCv = document.createElement('canvas');
+      eegCv.className = 'pin-eeg-cv';
+      eegCv.height = 64;
+      eegCv.setAttribute('role', 'img');
+      eegCv.setAttribute('aria-label', `Pinned raw EEG trace at ${snap.timestamp}`);
+      plots.append(dsaCv, eegCv);
+    }
 
     const metrics = document.createElement('dl');
     metrics.className = 'pin-metrics';
     metrics.setAttribute('aria-label', `Metrics at ${snap.timestamp}`);
 
+    const idxKey = isSedLine ? 'psi' : 'bis';
     const metricDefs = [
-      { key: 'bis', label: 'BIS', val: m.bis, masked: m.bisMasked, bisState: m.bisMasked ? 'masked' : (snap.bis != null ? 'shown' : 'blank') },
+      { key: idxKey, role: 'index', label: m.indexLabel, val: m.index, masked: m.bisMasked, bisState: m.bisMasked ? 'masked' : (rawIdx != null ? 'shown' : 'blank') },
       { key: 'sef95', label: 'SEF95', val: m.sef95 },
       { key: 'mf', label: 'MF', val: m.mf },
       { key: 'emg', label: 'EMG', val: m.emg },
@@ -730,8 +878,9 @@
       const cell = document.createElement('div');
       cell.className = 'pin-metric' + (def.masked ? ' is-masked' : '');
       cell.dataset.metric = def.key;
+      if (def.role) cell.dataset.metricRole = def.role;
       if (def.bisState) cell.dataset.bisState = def.bisState;
-      if (def.key === 'bis') cell.setAttribute('aria-label', def.masked ? 'BIS masked' : ('BIS ' + def.val));
+      if (def.role === 'index') cell.setAttribute('aria-label', def.masked ? (def.label + ' masked') : (def.label + ' ' + def.val));
       const dt = document.createElement('dt');
       dt.textContent = def.label;
       const dd = document.createElement('dd');
