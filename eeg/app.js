@@ -404,6 +404,7 @@ function step(nSamples){
    if(fresh){sefH.push(f.sef);mfH.push(f.mf);if(sefH.length>30){sefH.shift();mfH.shift();}lastSef=avg(sefH);lastMf=avg(mfH);sefAge=0;}
    else if(++sefAge>30)lastSef=lastMf=null;
    const db=new Float32Array(NB);for(let k=0;k<NB;k++)db[k]=10*Math.log10(P[k]+1e-4);
+   const db30=10*Math.log10(P[NB]+1e-4);
    // EMG (dB re 0.0001 uV^2, as the monitor's 70-110 Hz band): a parametric muscle term, not measured (128 samples/s
    // can't reach 70 Hz). Muscle tone, facial EMG and diathermy bursts; ketamine's gamma doesn't count. Not held in artefact.
    // A forced-air warmer adds about 12 dB (its pickup fades with the engine's wa).
@@ -419,7 +420,7 @@ function step(nSamples){
    // for 10 s, at any depth (the manual); Target Alarm only decides whether it sounds
    outV=!warming&&!blank&&(bisS<mon.alo||bisS>mon.ahi||outV>=10&&(bisS<mon.alo+2||bisS>mon.ahi-2))?outV+1:0;
    if(!art&&!blank){if(bsr>=5)tim.sup++;if(bisS<40)tim.low++;}
-   const col={n:Math.round(produced/FS),ce:ceNow(),db,sef:fresh?lastSef:null,mf:fresh?lastMf:null,bis:blank?null:bisS,bsr,emg,sqi,tp,art,sp:f.suppressed?1:0,amp:20*Math.log10(Math.max(1,mx)),st:tim.sup,
+   const col={n:Math.round(produced/FS),ce:ceNow(),db,db30,sef:fresh?lastSef:null,mf:fresh?lastMf:null,bis:blank?null:bisS,bsr,emg,sqi,tp,art,sp:f.suppressed?1:0,amp:20*Math.log10(Math.max(1,mx)),st:tim.sup,
     bc:bcH.reduce((a,b)=>a+b,0)};COLS.push(col);if(COLS.length>COLMAX)COLS.shift();HIST.push(col);if(HIST.length>HISTMAX)HIST.shift();
    onColumn&&onColumn();
   }}
@@ -908,7 +909,7 @@ function frameBody(now){const dt=Math.min(0.1,(now-last)/1000);last=now;
  if(mon.skin==='advance')advTick(dirty);
  if(mon.skin==='sedline')sedTick(dirty);
  if(mon.skin==='philips')pvTick(dirty);
- if(dirty){paintOff();drawTrend();drawDsa();if(mon.skin==='vista'){paintV();drawVDsa();}readouts();stimUI();dirty=false;}
+ if(dirty){paintOff();drawTrend();drawDsa();if(mon.skin==='vista'){paintV();drawVDsa();}readouts();stimUI();if(typeof psdDraw==='function')psdDraw();dirty=false;}
  drawEeg();if(mon.skin==='vista')drawVEeg();
  if(exPlaying){exT+=dt;if(exT>=T[6]){exT=0;snapshotEx();}}
  if(!ex)snapshotEx();
