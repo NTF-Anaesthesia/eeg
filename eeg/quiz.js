@@ -143,14 +143,22 @@ if(wsParams.get('quiz')==='1'){qz.on=true;qzUI();if(story?.case){qzReset(story.c
 function qzAsking(){return qz.open&&!!qz.case&&workspace.dataset.quiz!=='reveal';}
 function qzAtCp(){return qz.open&&!!qz.case;}
 function qzRunning(){return qz.on&&!!qz.case;}
-function qzLock(el,off,why){if(!el)return;if(!('t0' in el.dataset))el.dataset.t0=el.title||'';if(el.disabled!==off){el.disabled=off;el.title=off?why:el.dataset.t0;}}
+function qzLock(el,off,why,otherwiseDisabled=false){if(!el)return;
+ if(!('t0' in el.dataset))el.dataset.t0=el.title||'';
+ const disabled=off||otherwiseDisabled,title=off?why:el.dataset.t0;
+ if(el.disabled!==disabled)el.disabled=disabled;
+ if(el.title!==title)el.title=title;}
 function qzLocks(){const ask=qzAsking(),cp=qzAtCp(),run=qzRunning();
  qzLock(revealBtn,ask,'Answer the checkpoint first');qzLock(blindBtn,ask,'Answer the checkpoint first');
  const wait='Continue the case from the quiz card';
  qzLock($('pause'),cp,wait);document.querySelectorAll('#speedSeg button').forEach(b=>qzLock(b,cp,wait));qzLock($('playSpeed'),cp,wait);
  qzLock(caseSel,cp,wait);qzLock(quizBtn,cp,wait);
- qzLock($('induceBtn'),run,'The quiz case is scripted');qzLock($('wakeBtn'),run,'The quiz case is scripted');qzLock($('storyBtn'),run,'The quiz case is scripted');
- const tl=run||cp;TL.lock=tl;qzLock($('timeScrub'),tl||TL.busy,'The timeline is locked during the quiz');document.querySelectorAll('#tBtns button').forEach(b=>qzLock(b,tl,'The timeline is locked during the quiz'));
+ const scripted='The quiz case is scripted';
+ qzLock($('induceBtn'),run,scripted);qzLock($('wakeBtn'),run,scripted);qzLock($('storyBtn'),run,scripted);
+ const tl=run||cp;
+ // Keep the readouts and the disclosure available on reveal, and preserve the model/patient lock after delivery.
+ pumpBox.querySelectorAll('button, input, select').forEach(el=>qzLock(el,tl,scripted,PUMP.mg>0&&pumpSetupIds.includes(el.id)));
+ TL.lock=tl;qzLock($('timeScrub'),tl||TL.busy,'The timeline is locked during the quiz');document.querySelectorAll('#tBtns button').forEach(b=>qzLock(b,tl,'The timeline is locked during the quiz'));
  $('tLine')?.classList.toggle('locked',tl);}
 {const sb=setBlind,sr=setReveal;setBlind=function(on){if(qzAsking())return;return sb(on);};setReveal=function(on){if(qzAsking())return;return sr(on);};}
 setInterval(qzLocks,250);qzLocks();

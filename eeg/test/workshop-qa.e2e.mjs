@@ -1,6 +1,6 @@
 // Workshop quiz hardening (25 Nov 2026, after an independent QA pass of /workshop/). Every control under test is used with a real
 // click or tap (locator.click / tap), not by calling the page's functions, so a key that looks locked but still works is caught;
-// page functions only fast-forward the case to a checkpoint (tlRun) and read the state.
+// page functions fast-forward the case to a checkpoint (tlRun), read state and dispatch synthetic pump events.
 // Checks: in a quiz case no step caption or step count (a checkpoint's answer lists them), Reveal and the Blind key locked while a
 // checkpoint asks, Induce / Emerge locked in a quiz case, play / pause, speed keys, timeline and case menu locked at a checkpoint,
 // timeline locked in a quiz case and a jump that passes a checkpoint skips it, the card never over the monitor with Check answers
@@ -59,11 +59,28 @@ try{
  assert.match(await page.textContent('#quizCase'),/^Case [A-D] is Propofol TCI/);
  assert.ok(await page.locator('#revealBtn').isEnabled(),'Reveal usable again once answered');assert.ok(await page.locator('#pumpCtl').isVisible(),'the answer shows the pump');
  assert.ok(await page.locator('#pause').isDisabled(),'still waiting for Continue');
+ for(const control of await page.locator('#pumpCtl :is(button, input, select)').all()){
+  assert.ok(await control.isDisabled(),`pump control ${await control.getAttribute('id') ?? await control.textContent()} is disabled during reveal`);
+ }
+ await page.locator('#pReset').click({force:true});
+ assert.equal((await st(page)).case,'tci','a forced Reset click keeps the scripted case');
+ await page.locator('#pReset').dispatchEvent('click');
+ assert.equal((await st(page)).case,'tci','a synthetic Reset event keeps the scripted case');
+ const target=await page.evaluate(()=>PUMP.target);
+ await page.locator('#pTgt').evaluate(el=>{el.value=8;el.dispatchEvent(new Event('input',{bubbles:true}));});
+ assert.equal(await page.evaluate(()=>PUMP.target),target,'a synthetic target input leaves the scripted target intact');
+ assert.equal((await st(page)).case,'tci','a synthetic target input keeps the scripted case');
  await page.locator('#quizNext').click();s=await st(page);assert.equal(s.paused,false,'Continue resumes');assert.equal(s.cap,'','still no caption');
  assert.ok(await page.locator('#pause').isEnabled()&&await page.locator('#induceBtn').isDisabled()&&await page.locator('#timeScrub').isDisabled(),'pause back; Induce and timeline stay locked');
+ await runTo(page,695);await cpOpen(page);
+ assert.equal(await page.textContent('#quizTitle'),'Checkpoint 2 of 3','Continue reaches the next checkpoint');
+ await page.locator('#quizCheck').click();await page.locator('#quizNext').click();
  // a jump that passes a checkpoint (only possible outside the lock) marks it skipped: it is never asked against later EEG
- await page.evaluate(()=>{tlRun(story.t0+900-simT);TL.onJump(simT);});await wait(400);
- assert.equal(await page.evaluate(()=>qz.open),false,'the passed checkpoint is not asked');assert.ok(await page.evaluate(()=>qz.done.has(1)),'and counted as skipped');
+ await page.evaluate(()=>{tlRun(story.t0+1600-simT);TL.onJump(simT);});await wait(400);
+ assert.equal(await page.evaluate(()=>qz.open),false,'the passed checkpoint is not asked');assert.ok(await page.evaluate(()=>qz.done.has(2)),'and counted as skipped');
+ await page.locator('#quizBtn').click();
+ assert.ok(await page.locator('#pReset').isEnabled(),'Reset is available again after turning off the quiz');
+ assert.ok(await page.locator('#pModel').isDisabled(),'the model still locks after drug delivery');
  await page.context().close();
  // ---- 3. M6 layout: the card never over the monitor, Check answers in view without scrolling inside the card ----
  for(const [w,h,touch] of [[820,1180,true],[1180,820,true],[1024,1366,true],[1920,1080,false]]){

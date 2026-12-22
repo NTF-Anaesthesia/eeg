@@ -159,11 +159,14 @@ pumpBox.innerHTML=`<div class="pump-row pump-head"><b>TCI propofol</b>
 <p class="pump-note">Predicted concentrations from population models (ketamine: Domino; dexmedetomidine: Hannivoort), for teaching only, not for dosing. How strongly each Ce shows on the EEG is a teaching approximation. Sevoflurane MAC is age-adjusted; the brain follows the end-tidal value with a lag.</p>`;
 $('mixCtl').after(pumpBox);
 const agentSel=$('agentChoice');{const o=document.createElement('option');o.value='tci';o.textContent='TCI pump';agentSel.append(o);}
+const pumpPatientIds=['pSex','pAge','pHt','pWt'],pumpSetupIds=['pModel',...pumpPatientIds];
+const pumpQuizLocked=()=>typeof qzRunning==='function'&&qzRunning();
 const pf=n=>(Math.round(n*10)/10).toFixed(1);
 function pumpUI(){pumpBox.hidden=!PUMP.on;workspace.dataset.pump=PUMP.on?'on':'off';if(!PUMP.on)return;
  $('pModel').value=PUMP.model;pumpBox.querySelectorAll('#pModeSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===PUMP.mode)));
  $('pSex').value=PUMP.pt.sex;$('pAge').value=PUMP.pt.age;$('pHt').value=PUMP.pt.height;$('pWt').value=PUMP.pt.weight;
- const started=PUMP.mg>0;for(const id of ['pModel','pSex','pAge','pHt','pWt'])$(id).disabled=started;
+ const started=PUMP.mg>0;
+ if(!pumpQuizLocked())for(const id of pumpSetupIds)$(id).disabled=started;
  $('pPt').title=started?'Reset the pump to change the patient or model':'';
  $('pOpioid').setAttribute('aria-pressed',String(!!PUMP.opioid));$('pTgt').value=PUMP.target;$('pTgtV').textContent=pf(PUMP.target);
  $('pSevo').value=PUMP.sevoEt;$('pSevoV').textContent=pf(PUMP.sevoEt);$('pMac').textContent=PUMP.sevoEt?`≈ ${(pumpSevoMac()).toFixed(2)} MAC`:'';
@@ -206,31 +209,31 @@ function pumpSet(o){if(!PUMP.on)pumpStart();for(const k of ['target','sevoEt','r
  if(o.ketInf!=null)PUMP.k.inf=o.ketInf;if(o.dexInf!=null)PUMP.x.inf=o.dexInf;
  if(o.ketBolus)kdxGive(PUMP.k,o.ketBolus,0.5);if(o.dexLoad)kdxGive(PUMP.x,o.dexLoad,10);
  pumpApply();pumpUI();}
-pumpBox.querySelector('#pModeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){PUMP.mode=b.dataset.m;PUMP.acc=0;pumpUI();}});
-$('pModel').onchange=e=>{PUMP.model=e.target.value;pumpModes();pumpUI();};
+pumpBox.querySelector('#pModeSeg').addEventListener('click',e=>{if(pumpQuizLocked())return;const b=e.target.closest('button');if(b){PUMP.mode=b.dataset.m;PUMP.acc=0;pumpUI();}});
+$('pModel').onchange=e=>{if(pumpQuizLocked())return;PUMP.model=e.target.value;pumpModes();pumpUI();};
 const ptIn=()=>{const n=(id,lo,hi,d)=>{const v=+$(id).value;return v>=lo&&v<=hi?v:d;};
  PUMP.pt={sex:$('pSex').value,age:n('pAge',18,90,PUMP.pt.age),height:n('pHt',140,210,PUMP.pt.height),weight:n('pWt',40,160,PUMP.pt.weight)};pumpModes();};
-for(const id of ['pSex','pAge','pHt','pWt'])$(id).addEventListener('change',()=>{ptIn();pumpUI();});
-$('pReset').onclick=()=>{pumpStart();$('storyCap').textContent='';if(typeof caseUrl==='function')caseUrl(null);}; // Reset ends a case: no caption, no ?case=
+for(const id of pumpPatientIds)$(id).addEventListener('change',()=>{if(pumpQuizLocked())return;ptIn();pumpUI();});
+$('pReset').onclick=()=>{if(pumpQuizLocked())return;pumpStart();$('storyCap').textContent='';if(typeof caseUrl==='function')caseUrl(null);}; // Reset ends a case: no caption, no ?case=
 // a manual change ends any case or demo and clears its caption, so an old Induce or Emerge caption never sits beside a new
 // target (owner, 25 Nov 2026: "Emergence: drug targets are zero" stayed up at a 6.3 µg/ml target)
 const pumpManual=()=>{if(story?.case&&typeof caseUrl==='function')caseUrl(null);stopStory();$('storyCap').textContent='';},pumpAddOn=()=>{if(!story)$('storyCap').textContent='';};
-$('pTgt').addEventListener('input',e=>{pumpManual();pumpSet({target:+e.target.value});});
-$('pSevo').addEventListener('input',e=>{pumpManual();pumpSet({sevoEt:+e.target.value});});
+$('pTgt').addEventListener('input',e=>{if(pumpQuizLocked())return;pumpManual();pumpSet({target:+e.target.value});});
+$('pSevo').addEventListener('input',e=>{if(pumpQuizLocked())return;pumpManual();pumpSet({sevoEt:+e.target.value});});
 // the add-on lines can be used during a case without stopping it (giving ketamine or dex on top of the case's propofol)
-$('pKetInf').addEventListener('input',e=>{pumpAddOn();pumpSet({ketInf:+e.target.value});});
+$('pKetInf').addEventListener('input',e=>{if(pumpQuizLocked())return;pumpAddOn();pumpSet({ketInf:+e.target.value});});
 // infusion 0 also stops a loading dose that is still running (QA pass, 25 Nov 2026: only Emerge or Reset stopped it)
-$('pDexInf').addEventListener('input',e=>{pumpAddOn();const v=+e.target.value;if(!v)PUMP.x.left=0;pumpSet({dexInf:v});pumpRead();});
+$('pDexInf').addEventListener('input',e=>{if(pumpQuizLocked())return;pumpAddOn();const v=+e.target.value;if(!v)PUMP.x.left=0;pumpSet({dexInf:v});pumpRead();});
 // ketamine bolus 0.1-2 mg/kg: out of range is clamped in the box with a message and not given; repeat doses are allowed and the
 // line shows the total given (QA pass, 25 Nov 2026: 50 mg/kg was silently ignored)
-$('pKetGive').onclick=()=>{pumpAddOn();const el=$('pKetBol'),raw=+el.value,msg=$('pKetMsg');
+$('pKetGive').onclick=()=>{if(pumpQuizLocked())return;pumpAddOn();const el=$('pKetBol'),raw=+el.value,msg=$('pKetMsg');
  if(!(raw>=0.1&&raw<=2)){const v=Math.min(2,Math.max(0.1,isFinite(raw)?raw:0.5));el.value=v;msg.textContent=`Bolus 0.1 to 2 mg/kg: set to ${v}. Tap Give to give it.`;return;}
  msg.textContent='';pumpSet({ketBolus:raw});pumpRead();};
-$('pDexGive').onclick=()=>{pumpAddOn();if(PUMP.x.left>1e-9){PUMP.x.left=0;pumpRead();return;} // Stop load
+$('pDexGive').onclick=()=>{if(pumpQuizLocked())return;pumpAddOn();if(PUMP.x.left>1e-9){PUMP.x.left=0;pumpRead();return;} // Stop load
  const v=+$('pDexLoad').value;if(v>0&&v<=2)pumpSet({dexLoad:v});pumpRead();};
-$('pRemi').addEventListener('input',e=>{pumpManual();pumpSet({remi:+e.target.value});});
+$('pRemi').addEventListener('input',e=>{if(pumpQuizLocked())return;pumpManual();pumpSet({remi:+e.target.value});});
 // the opioid key (a toggle, 44 px for iPads) can be changed during a case without stopping it, like the add-on lines
-$('pOpioid').addEventListener('click',()=>{pumpAddOn();pumpSet({opioid:!PUMP.opioid});});
+$('pOpioid').addEventListener('click',()=>{if(pumpQuizLocked())return;pumpAddOn();pumpSet({opioid:!PUMP.opioid});});
 // Emerge: every pump target to zero; the predicted levels then fall by the model (propofol) and the engine's lag (the rest)
 $('wakeBtn').addEventListener('click',()=>{if(PUMP.on){PUMP.k.left=PUMP.x.left=0;pumpSet({target:0,sevoEt:0,remi:0,ketInf:0,dexInf:0});}});
 // any other agent, a preset combination or a lesson turns the pump off
