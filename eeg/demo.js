@@ -132,8 +132,10 @@ function fitMonitor(){
   }
   // Round down to clear any remaining fractional overflow.
   while(r.height>h&&r.width>1){
+   const prevWidth=r.width;
    wrap.style.width=Math.max(1,Math.floor(Math.min(r.width-.5,r.width*h/r.height)))+'px';
    r=wrap.getBoundingClientRect();
+   if(r.width>=prevWidth)break; // Padding, borders or content can prevent further shrinkage.
   }
  }
  // The notes follow the device edge; surplus width belongs to the notes, not an empty stage. A narrow (portrait) device such as

@@ -121,5 +121,28 @@ try{
   }
   await page.selectOption('#agentChoice','propofol');await page.click('#fullScreen');
  }
+ // A short presentation can be smaller than Vista's bezel. The renderer must stay responsive.
+ await page.setViewportSize({width:800,height:390});
+ await page.goto(BASE);
+ await page.selectOption('#monitorChoice','vista');
+ await page.setViewportSize({width:800,height:70});
+ let watchdog;
+ try{
+  await Promise.race([
+   page.evaluate(async()=>{
+    presentationUI(true);
+    fitMonitor();
+    await new Promise(requestAnimationFrame);
+    presentationUI(false);
+   }),
+   new Promise((_,reject)=>{
+    watchdog=setTimeout(()=>reject(new Error('Vista presentation froze at 800×70')),3000);
+   }),
+  ]);
+ }finally{clearTimeout(watchdog);}
+ await page.setViewportSize({width:844,height:390});
+ await waitForFit(false);
+ assert.ok(await page.evaluate(()=>$('vistaWrap').getBoundingClientRect().width>120),'Vista grows again after leaving the short presentation');
+ console.log('PASS Vista stays responsive at 800×70 and recovers');
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}
