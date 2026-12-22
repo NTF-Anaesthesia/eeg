@@ -56,7 +56,7 @@
 /* quiz: drug details hidden while it runs; the card is docked outside the monitor stage */
 .quiz-hidden{display:none;margin:0;padding:10px 12px;border:1px dashed var(--line);color:var(--muted-2,#6c675e);font:400 13px/1.4 var(--f-body)}
 #monitor[data-quiz=on] .quiz-hidden{display:block}
-#monitor[data-quiz=on] #pumpCtl,#monitor[data-quiz=on] #agentChoice{display:none}
+#monitor[data-quiz=on] #pumpCtl,#monitor[data-quiz=on] #agentChoice,#monitor[data-quiz=on] #eegExamples{display:none}
 #monitor[data-quiz=reveal] .quiz-hidden{display:none} /* answer shown: the drug details come back until the case continues */
 .quiz-card{width:min(100%,360px);box-sizing:border-box;
  padding:16px 18px;background:var(--paper,#fffdf8);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:6px;box-shadow:0 10px 30px rgba(30,25,20,.22);font:400 14px/1.45 var(--f-body);color:var(--fg-2,#2d2b27)}

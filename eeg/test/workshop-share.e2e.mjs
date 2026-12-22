@@ -125,7 +125,7 @@ try {
 
       // Before the first checkpoint, Share is locked so it cannot expose the active quiz case
       const neutralLabel = await r.page.evaluate(() => caseSel.selectedOptions[0]?.textContent || '');
-      assert.match(neutralLabel, /^Case [A-D]$/, `quiz picker stays neutral (${neutralLabel})`);
+      assert.match(neutralLabel, /^Case [A-G]$/, `quiz picker stays neutral (${neutralLabel})`);
       assert.ok(await r.page.locator('#shareBtn').isDisabled(), 'Share locked during running quiz before first checkpoint');
       assert.equal(await r.page.evaluate(() => document.getElementById('shareDialog').open), false, 'Share dialog cannot open during running quiz');
 

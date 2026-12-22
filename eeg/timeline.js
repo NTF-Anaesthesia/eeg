@@ -24,7 +24,7 @@ function tlSnap(){const L=tlChan();swapCh();let Rr;try{Rr=tlChan();}finally{swap
  TL.snaps.push({t:simT,L,R:Rr,nm:Object.assign({},nm),story:story?Object.assign({},story):null,ui:tlUi(),pump:typeof pumpSave==='function'?pumpSave():null});
  if(TL.snaps.length>600)TL.snaps.splice(1,1);} // about 5 h; the first save point (the start of the case) is kept
 // with the TCI pump on, the mix changes every step: mark the pump's settings instead
-function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.emg,mods.diathermy,mods.blink,mods.nmbMode].join();}
+function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.emg,mods.diathermy,mods.blink,mods.nmbMode,mods.asym||''].join();}
 // called by app.js's frame loop after each step: save points, drug-change marks on the bar
 function tlTick(){if(TL.busy)return;if(TL.t0==null){TL.t0=simT;tlSnap();}
  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();

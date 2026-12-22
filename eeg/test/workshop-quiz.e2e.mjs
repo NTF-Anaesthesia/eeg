@@ -15,7 +15,7 @@ try{
  await page.goto(BASE+'workshop/?case=tci&quiz=1');await ready();
  const caseOption=page.locator('#caseChoice option[value=tci]');
  const neutralName=await caseOption.textContent();
- assert.match(neutralName,/^Case [A-D]$/);
+ assert.match(neutralName,/^Case [A-G]$/);
  assert.equal(await page.evaluate(()=>qz.case),'tci');
  await page.selectOption('#caseChoice','');
  await page.waitForTimeout(300);

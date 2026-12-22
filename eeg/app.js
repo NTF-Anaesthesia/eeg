@@ -84,8 +84,8 @@ function target(drug,d,mods){mods=mods||{};
  // muscle relaxant: no facial EMG, and the muscle share of the awake fast activity goes too (stage 1, at once)
  // the fast-power cut scales with how light the patient is (lt): under GA only the EMG goes
  const nk=mods.nmbK??(mods.nmb?1:0);if(nk>0){const lt=cl((0.45-(p.dH??d))/0.3)*nk;p.emg*=1-nk;p.gamma*=1-0.95*lt;p.beta*=1-0.75*lt;}
- // one-sided change (the Asymmetry control): the affected hemisphere's EEG slows, as with unilateral ischaemia or a regional block effect
- if(mods.asym&&mods.asym===mods.side){p.alpha*=0.35;p.beta*=0.45;p.gamma*=0.45;p.slow+=18;p.delta+=6;}
+ // one-sided change (the Asymmetry control / unilateral hypoperfusion): the affected hemisphere loses alpha and fast power and slows/attenuates, driving bilateral ASYM outside the ±20% dead band
+ if(mods.asym&&mods.asym===mods.side){p.alpha*=0.1;p.beta*=0.2;p.gamma*=0.2;p.bg*=0.3;p.theta*=0.45;p.slow=p.slow*0.42+18;p.delta=p.delta*0.55+6;}
  // facial EMG; an opioid blunts the response to surgery, so less of it
  if(mods.emg){p.emg=Math.max(p.emg,6*(drug==='mix'?Math.max(0.25,1-((d.remi||0)+2*(d.opioid||0))/6):1)*(1-nk));}
  // relaxant stage 2 (Engine nmbS, after ~60 s in a light patient): fast power falls further, slow waves appear (Schuller 2015)
@@ -360,7 +360,7 @@ function dispGen(n){if(!deng)deng=new Engine();dispFollow(deng,eng);for(let i=0;
 // suppression, a stimulus, the relaxant or the warmer), the display engines refill the visible seconds from the current state at
 // once, at most every 0.4 s of real time. At 1x the trace is the sim's own signal and sweeps through as it happens.
 let dispKey=null,dispLast=-1e9;
-function dispSig(E){const p=E.p,L=v=>Math.log10(Math.max(0,v)+1e-3);return [p.dH??0,L(p.alpha),L(p.slow+p.delta+p.theta),L(p.beta+p.gamma+p.ar),L(p.emg),p.bs,E.stT>0?1:0,E.nmbOn?1:0,E.wa>0.5?1:0];}
+function dispSig(E){const p=E.p,L=v=>Math.log10(Math.max(0,v)+1e-3);return [p.dH??0,L(p.alpha),L(p.slow+p.delta+p.theta),L(p.beta+p.gamma+p.ar),L(p.emg),p.bs,E.stT>0?1:0,E.nmbOn?1:0,E.wa>0.5?1:0,E.mods?.diathermy?1:0];}
 function dispMoved(a,b){if(!a)return true;if(Math.abs(a[0]-b[0])>0.03||Math.abs(a[5]-b[5])>0.05)return true;
  for(let i=1;i<5;i++)if(Math.abs(a[i]-b[i])>0.15)return true;for(let i=6;i<a.length;i++)if(a[i]!==b[i])return true;return false;}
 function dispRefill(){const secs=Math.max(8,mon.skin==='advance'&&typeof advSecs==='function'?advSecs():8),n=Math.min(SIGMAX,Math.round(secs*FS));
@@ -565,7 +565,7 @@ function describe(){const d=typeof eng.de==='number'?eng.de:0;let n,t;
  if(mods.nmb&&inducedDepth(drug,eng.de)>=0.3)t+=' Muscle relaxant reduces facial EMG but cannot exclude all contamination. Paralysis removes movement as a warning sign and does not provide hypnosis or analgesia.';
  else if(mods.nmb)t+=' Muscle relaxant: no facial EMG, so any BIS rise from muscle goes. Paralysis also takes away the muscle share of the awake fast activity. In awake volunteers given a relaxant, BIS fell at once to about 80, then minutes later to the mid-40s (Schuller 2015; an older-monitor study saw 33, once 9). A low BIS under relaxant does not prove unconsciousness.';
  else if(mods.emg)t+=' Muscle activity: high-frequency contamination raises the EMG indicator and can increase BIS without a change in hypnosis. EMG may also accompany arousal; interpret the EEG, stimulus and drug delivery together.';
- if(mods.asym)t+=' One-sided slowing: this example adds slow power and reduces faster activity on the '+(mods.asym==='L'?'left':'right')+'. Use a bilateral view to compare hemispheres. Asymmetry alone does not establish cerebral ischaemia; review signal quality and clinical context.';
+ if(mods.asym)t+=' One-sided slowing: this example attenuates alpha and faster activity with relative slowing on the '+(mods.asym==='L'?'left':'right')+'. Use a bilateral view to compare hemispheres and ASYM. Asymmetry alone does not establish cerebral ischaemia; review signal quality, perfusion and clinical context.';
  if(mods.blink)t+=' Blinks and eye movement: slow one-sided swings on the raw EEG and brighter power at 0.5–2 Hz along the bottom of the DSA. The monitor rejects most of it, but BIS can read a few points low; the biggest blinks are flagged as artefact.';
  if(eng.stT>0){const dh=drug==='mix'?mixTarget(Object.assign({},MIX0,eng.de)).dH:eng.de,bl=drug==='mix'&&eng.de.remi>=4;
   t+=' Surgical stimulus in this example: '+(bl?'remifentanil blunts the response, so the EEG barely changes.':(eng.stK==='beta'||eng.stK!=='alpha'&&eng.stK!=='delta'&&dh<0.5)?'in a light patient, beta (around 18 Hz) and facial EMG rise and BIS jumps 10–20 points. An opioid blunts this.':eng.stK==='delta'?'a paradoxical delta arousal: slow power rises and BIS falls, but this is arousal, not deeper anaesthesia. Interpret with the stimulus, drug delivery and haemodynamics.':'the alpha band dips by about 3 dB for a minute or two (an alpha dropout), which can accompany noxious stimulation. It does not by itself establish pain or awareness. Check timing, drug delivery, signal quality and haemodynamics (Hight 2019).');}

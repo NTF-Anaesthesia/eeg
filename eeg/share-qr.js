@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  const DEFAULT_CASES = ['tci', 'sevo', 'propket', 'propdex'];
+  const DEFAULT_CASES = ['tci', 'sevo', 'propket', 'propdex', 'emgtrap', 'elderbs', 'bilatasym'];
 
   // GF(256) with primitive polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11D).
   const GF_EXP = new Uint8Array(512);
