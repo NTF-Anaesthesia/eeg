@@ -167,6 +167,98 @@ try {
     await ctx.close();
   }
 
+  // ===== 1D. Case-owned modifier cleanup on deselect -> Induce, normal end -> Induce, direct Induce/Emerge, and rewind =====
+  {
+    // (a) bilatasym at 580 s -> choose blank case -> press Induce: mods.asym and nmbMode clear cleanly
+    const { ctx, page } = await openPage(`${BASE_WS}?case=bilatasym&blind=1`);
+    await runTo(page, 580);
+    assert.equal(await page.evaluate(() => mods.asym), 'R', 'bilatasym at 580 s has right-sided asymmetry active');
+    await page.selectOption('#caseChoice', '');
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, asym: mods.asym || '', elderly: mods.elderly, emg: mods.emg, dia: mods.diathermy, nmbMode: mods.nmbMode })),
+      { story: null, asym: '', elderly: false, emg: false, dia: false, nmbMode: 'off' },
+      'deselecting bilatasym clears asym and case-owned modifiers'
+    );
+    await page.click('#induceBtn');
+    await page.evaluate(() => { paused = true; tlRun(340); dirty = true; });
+    const afterBilat = await measure(page, 30);
+    assert.equal(afterBilat.asymMod, '', 'Induce after deselecting bilatasym keeps asym cleared');
+    assert.ok(Math.abs(afterBilat.asym) < 28, `Induce after deselecting bilatasym is symmetric (ASYM=${afterBilat.asym.toFixed(1)}%)`);
+    assert.ok(Math.abs(afterBilat.alphaL - afterBilat.alphaR) < 3.5, `Induce after deselecting bilatasym has symmetric alpha (${afterBilat.alphaL.toFixed(1)} vs ${afterBilat.alphaR.toFixed(1)} dB)`);
+
+    // Direct Induce interruption of bilatasym mid-clamp clears asym
+    await page.selectOption('#caseChoice', 'bilatasym');
+    await runTo(page, 580);
+    assert.equal(await page.evaluate(() => mods.asym), 'R');
+    await page.click('#induceBtn');
+    assert.equal(await page.evaluate(() => mods.asym || ''), '', 'direct Induce interruption of bilatasym clears asym');
+    assert.equal(await page.evaluate(() => mods.nmbMode), 'off', 'direct Induce interruption clears case relaxant');
+    await ctx.close();
+  }
+
+  {
+    // (b) emgtrap at 600 s -> choose blank case -> press Induce: EMG & diathermy both cleared (and drawer syncs)
+    const { ctx, page } = await openPage(`${BASE_WS}?case=emgtrap&blind=1`);
+    await runTo(page, 600);
+    assert.deepEqual(await page.evaluate(() => ({ emg: mods.emg, dia: mods.diathermy })), { emg: true, dia: true }, 'emgtrap at 600 s has EMG and diathermy on');
+    await page.selectOption('#caseChoice', '');
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, emg: mods.emg, dia: mods.diathermy, elderly: mods.elderly, asym: mods.asym || '', nmbMode: mods.nmbMode })),
+      { story: null, emg: false, dia: false, elderly: false, asym: '', nmbMode: 'off' },
+      'deselecting emgtrap clears EMG and diathermy'
+    );
+    assert.equal((await page.textContent('#wsEventsStatus')).trim(), '', 'Events drawer status badge clears after deselecting emgtrap');
+    await page.click('#induceBtn');
+    await page.evaluate(() => { paused = true; tlRun(340); dirty = true; });
+    const afterEmg = await measure(page, 20);
+    assert.equal(afterEmg.emgMod, false, 'Induce after deselecting emgtrap keeps EMG off');
+    assert.equal(afterEmg.diaMod, false, 'Induce after deselecting emgtrap keeps diathermy off');
+    assert.ok(afterEmg.emgL < 36 && afterEmg.sqiL >= 85, `Induce after deselecting emgtrap yields clean GA (EMG=${afterEmg.emgL?.toFixed(1)}, SQI=${afterEmg.sqiL})`);
+
+    // Direct Emerge interruption of emgtrap mid-artefact clears EMG and diathermy
+    await page.selectOption('#caseChoice', 'emgtrap');
+    await runTo(page, 600);
+    assert.deepEqual(await page.evaluate(() => ({ emg: mods.emg, dia: mods.diathermy })), { emg: true, dia: true });
+    await page.click('#wakeBtn');
+    assert.deepEqual(await page.evaluate(() => ({ emg: mods.emg, dia: mods.diathermy, nmbMode: mods.nmbMode })), { emg: false, dia: false, nmbMode: 'off' },
+      'direct Emerge interruption of emgtrap clears EMG, diathermy, and relaxant');
+    await ctx.close();
+  }
+
+  {
+    // (c) elderbs run to normal end -> press Induce: older-brain phenotype cleared; rewind back restores it
+    const { ctx, page } = await openPage(`${BASE_WS}?case=elderbs&blind=1`);
+    await runTo(page, 360);
+    const elderWeak = await measure(page, 25);
+    assert.equal(elderWeak.elderly, true, 'elderbs enables elderly during case');
+    await runTo(page, 1810);
+    assert.deepEqual(
+      await page.evaluate(() => ({ story, elderly: mods.elderly, emg: mods.emg, dia: mods.diathermy, asym: mods.asym || '' })),
+      { story: null, elderly: false, emg: false, dia: false, asym: '' },
+      'elderbs clears older-brain phenotype when case ends normally'
+    );
+
+    // Rewinding timeline back into elderbs restores older-brain phenotype, then Induce clears it again
+    const tEnd = await page.evaluate(() => simT);
+    await page.evaluate(t => tlJump(t), tEnd - 1270);
+    await page.waitForFunction(() => !TL.busy);
+    assert.equal(await page.evaluate(() => story?.case), 'elderbs', 'rewinding after end restores elderbs story');
+    assert.equal(await page.evaluate(() => mods.elderly), true, 'rewinding after end restores elderbs older-brain phenotype');
+    await page.click('#induceBtn');
+    assert.equal(await page.evaluate(() => mods.elderly), false, 'Induce after rewind clears elderbs older-brain phenotype');
+
+    // Run to normal end again, then Induce and verify normal adult GA alpha (not older-brain attenuated)
+    await page.selectOption('#caseChoice', 'elderbs');
+    await runTo(page, 1810);
+    assert.equal(await page.evaluate(() => mods.elderly), false, 'second normal end clears elderly flag');
+    await page.click('#induceBtn');
+    await page.evaluate(() => { paused = true; tlRun(340); dirty = true; });
+    const afterElder = await measure(page, 25);
+    assert.equal(afterElder.elderly, false, 'Induce after elderbs end runs with normal adult phenotype');
+    assert.ok(afterElder.alphaL > elderWeak.alphaL + 4, `Induce after elderbs end produces normal adult alpha power (${elderWeak.alphaL.toFixed(1)} -> ${afterElder.alphaL.toFixed(1)} dB)`);
+    await ctx.close();
+  }
+
   // ===== 2. Scripted Quiz mode (?case=<id>&quiz=1) on /workshop/ and / without leaking answers =====
   const quizRuns = [
     {
@@ -233,6 +325,14 @@ try {
       // Ensure case label is NOT leaked in the question card before checking
       const qCardText = await page.textContent('#quizCard');
       assert.ok(!/EMG \/ diathermy trap|Frail elderly|carotid hypoperfusion/i.test(qCardText), `${run.id} CP${i + 1}: question card does not leak case title`);
+      // Ensure /workshop/ Events & artefacts drawer stays locked and leaks zero active artefact state in quiz
+      if (run.base === BASE_WS) {
+        assert.equal((await page.textContent('#wsEventsStatus')).trim(), 'Locked in quiz', `${run.id} CP${i + 1}: Events drawer status stays Locked in quiz`);
+        for (const id of ['#wsEvStim', '#wsEvBolus', '#wsEvEmg', '#wsEvDia']) {
+          assert.equal(await page.locator(id).getAttribute('aria-pressed'), 'false', `${run.id} CP${i + 1}: ${id} does not leak pressed state`);
+          assert.ok(await page.locator(id).isDisabled(), `${run.id} CP${i + 1}: ${id} stays disabled`);
+        }
+      }
 
       await answer(page, cp.ans);
       assert.match(await page.textContent('#quizTitle'), /3 of 3/, `${run.id} CP${i + 1}: marked 3 of 3`);

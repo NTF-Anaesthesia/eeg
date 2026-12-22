@@ -759,7 +759,7 @@ const STORY=[
  {at:650,end:true,cap:'Demonstration complete. Drag the timeline back to compare induction and emergence, or adjust depth to explore further.'}];
 let story=null;const SMODS=[['emg','mEmg'],['diathermy','mDia']];
 function storyButtonUI(label){if(typeof syncPlayback==='function')syncPlayback();else $('storyBtn').textContent=label;}
-function stopStory(){if(!story)return;story=null;storyButtonUI('Play induction → emergence');}
+function stopStory(){if(!story)return;const wasCase=!!story.case;story=null;if(wasCase&&typeof clearCaseMods==='function')clearCaseMods();storyButtonUI('Play induction → emergence');}
 $('storyBtn').onclick=()=>{if(story){stopStory();$('storyCap').textContent='';return;}
  nmReset();story={t0:simT,i:-1};mods.elderly=false;$('mElder').checked=false;for(const [k,id] of SMODS){mods[k]=false;$(id).checked=false;}setNmb('off');eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';tim.sup=tim.low=R.tim.sup=R.tim.low=0;setSpeed(10);
  if(paused)$('pause').click();storyButtonUI('Stop demonstration');};
@@ -777,7 +777,7 @@ function runStory(){if(!story)return;const t=simT-story.t0,steps=storySteps();
   if(s.stim)stimAll(s.stim,'script');else if(s.mods){eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';}
   if(s.pump&&typeof pumpSet==='function')pumpSet(s.pump);if(typeof s.act==='function')s.act();
   applyTarget();if(s.snap)snapAll();$('storyCap').textContent=storyCapText(story.i,steps);
-  if(s.end){const wasCase=!!story.case;story=null;storyButtonUI('Replay demonstration');if(!wasCase)setSpeed(1);return;}}}
+  if(s.end){const wasCase=!!story.case;story=null;if(wasCase&&typeof clearCaseMods==='function')clearCaseMods();storyButtonUI('Replay demonstration');if(!wasCase)setSpeed(1);return;}}}
 
 // ===== explainer animation =====
 const cEx=$('cEx');

@@ -15,7 +15,13 @@
 //  - Bruhn J et al., J Clin Monit Comput 2000;16:593-6 (DOI 10.1023/a:1012216600170): BIS behaviour during burst suppression (SR)
 // relaxant: the page's 'on' mode holds a full block through surgery (no facial EMG); reversal returns to 'off'
 const relax=()=>setNmb('on'),reverse=()=>setNmb('off');
-function setCaseMods(o){for(const [k,id] of SMODS)if(k in o){mods[k]=!!o[k];if($(id))$(id).checked=mods[k];}if('elderly' in o){mods.elderly=!!o.elderly;if($('mElder'))$('mElder').checked=mods.elderly;}}
+function setCaseMods(o){for(const [k,id] of SMODS)if(k in o){mods[k]=!!o[k];if($(id))$(id).checked=mods[k];}if('elderly' in o){mods.elderly=!!o.elderly;if($('mElder'))$('mElder').checked=mods.elderly;}if(typeof wsEventsSync==='function')wsEventsSync();}
+function clearCaseMods(){let ch=false;
+ if(mods.elderly){mods.elderly=false;if($('mElder'))$('mElder').checked=false;ch=true;}
+ for(const [k,id] of SMODS)if(mods[k]){mods[k]=false;if($(id))$(id).checked=false;ch=true;}
+ if(mods.asym){if(typeof setAsym==='function')setAsym('');else mods.asym='';ch=true;}
+ if(mods.nmbMode==='on'){nmReset();mods.nmbK=0;mods.nmb=false;if(typeof setNmb==='function')setNmb('off');else mods.nmbMode='off';ch=true;}
+ if(ch){applyTarget();dirty=true;if(typeof wsEventsSync==='function')wsEventsSync();if(typeof syncLearning==='function')syncLearning();}}
 const CASES={
  tci:{label:'Propofol TCI: induction to emergence',pt:{sex:'M',age:45,height:172,weight:72},model:'schnider',steps:[
   {at:0,pump:{target:0},cap:'Awake baseline before induction. Note the raw EEG, the DSA and SEF95.',ev:'Awake baseline.'},
