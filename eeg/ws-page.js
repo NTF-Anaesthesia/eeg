@@ -16,17 +16,88 @@ if(!PUMP.on)pumpStart();
 {const b=$('wsBanner');if(b){const a=document.createElement('a');a.className='ws-logo';a.href='https://anantf.com/';a.setAttribute('aria-label','NTF Anaesthesia home');
  a.innerHTML='<img src="../assets/ana-ntf-logo.svg?v=clean" alt="NTF Anaesthesia" width="229" height="120">';b.prepend(a);
  const s=document.createElement('div');s.className='ws-stripe';s.setAttribute('aria-hidden','true');s.innerHTML='<i></i><i></i><i></i><i></i>';b.before(s);}}
+const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAtCp==='function'&&qzAtCp();
 // Alpha dropout (a workshop colleague, 25 Nov 2026: "can have the alpha dropout"): one key beside Induce and Emerge that runs the
 // engine's surgical stimulus as an alpha dropout (alpha band dips while the hypnotic target is unchanged, 100 s). Off during a
 // quiz case, so it cannot change the EEG under a checkpoint question. Burst suppression needs no key: a deeper target gives it.
 {const b=document.createElement('button');b.className='btn';b.id='wsAlpha';b.type='button';b.textContent='Alpha dropout';b.setAttribute('aria-pressed','false');
  $('wakeBtn').after(b);
- b.addEventListener('click',()=>{if(b.disabled)return;stimAll('alpha');if(paused)$('pause').click();wsAlphaUI();});
+ b.addEventListener('click',()=>{if(b.disabled||wsEventsLocked()||TL.busy)return;stimAll('alpha');if(paused)$('pause').click();wsAlphaUI();if(typeof wsEventsSync==='function')wsEventsSync();});
  // also off in an awake patient (index above 80: no anaesthetic yet, or after emergence), where an alpha dropout means nothing
- function wsAlphaUI(){const quiz=typeof qz!=='undefined'&&qz.on&&(qz.case||qz.open),on=eng.stT>0,awake=!on&&(bisS==null||bisS>80);b.disabled=!!quiz||on||awake||!!TL.busy;
+ function wsAlphaUI(){const quiz=wsEventsLocked()||(typeof qz!=='undefined'&&qz.on&&qz.open),on=eng.stT>0&&eng.stK==='alpha',other=eng.stT>0&&!on,awake=!eng.stT&&(bisS==null||bisS>80);
+  b.disabled=!!quiz||on||other||awake||!!TL.busy;
   b.setAttribute('aria-pressed',String(on));b.textContent=on?'Alpha dropout…':'Alpha dropout';
-  b.title=quiz?'Not during the quiz':on?'Running (about 100 s)':awake?'The patient is awake: give an anaesthetic first':'Alpha band dips while the drug target stays the same';}
+  b.title=quiz?'Not during the quiz':on?'Running (about 100 s)':other?'Another stimulus is running':awake?'The patient is awake: give an anaesthetic first':'Alpha band dips while the drug target stays the same';}
  setInterval(wsAlphaUI,300);wsAlphaUI();}
+// Optional collapsed-by-default 'Events & artefacts' drawer for facilitator-triggered clinical events and artefacts during free
+// exploration; automatically locked/disabled during scripted quizzes (quiz.js qzLocks) so checkpoints cannot be corrupted.
+{const WS_EV_CAP={
+  stim:'Laryngoscopy / noxious stimulus: faster activity (around 18 Hz) and facial EMG rise at the same hypnotic level (about 100 s). An opioid blunts this response.',
+  bolus:'Burst-suppression bolus: deep hypnotic target to demonstrate bursts alternating with flat EEG intervals.',
+  emg:'EMG artefact on: high-frequency muscle activity raises the EMG indicator and can push BIS higher without lighter anaesthesia.',
+  dia:'Diathermy interference on: broadband electrical bursts degrade signal quality (SQI) and can hold or blank the index.'};
+ const drawer=document.createElement('details');drawer.className='ws-events';drawer.id='wsEvents';drawer.dataset.locked='off';
+ drawer.innerHTML='<summary id="wsEventsSummary"><span class="ws-events-title">Events &amp; artefacts</span><span class="ws-events-status" id="wsEventsStatus"></span></summary>'+
+  '<div class="ws-events-body"><p class="ws-events-note" id="wsEventsNote">Trigger teaching events or artefacts during free exploration.</p>'+
+  '<div class="ws-events-grid" role="group" aria-label="Clinical events and artefacts">'+
+  '<button type="button" class="ws-ev-btn" id="wsEvStim" aria-pressed="false" title="Apply 100 s of noxious or laryngoscopy stimulation (beta arousal and facial EMG)"><span class="ws-ev-name">Laryngoscopy</span><small>Noxious stimulus</small></button>'+
+  '<button type="button" class="ws-ev-btn" id="wsEvBolus" aria-pressed="false" title="Deliver a transient deep propofol TCI step to demonstrate burst suppression"><span class="ws-ev-name">Burst suppression</span><small>Propofol bolus</small></button>'+
+  '<button type="button" class="ws-ev-btn" id="wsEvEmg" aria-pressed="false" title="Toggle facial EMG muscle artefact on the live EEG"><span class="ws-ev-name">EMG artefact</span><small>Muscle activity</small></button>'+
+  '<button type="button" class="ws-ev-btn" id="wsEvDia" aria-pressed="false" title="Toggle diathermy electrical interference bursts"><span class="ws-ev-name">Diathermy</span><small>Electrical noise</small></button>'+
+  '</div></div>';
+ panel.querySelector('.story').after(drawer);
+ const evStim=$('wsEvStim'),evBolus=$('wsEvBolus'),evEmg=$('wsEvEmg'),evDia=$('wsEvDia'),evStatus=$('wsEventsStatus'),evNote=$('wsEventsNote');
+ const evBtns=[evStim,evBolus,evEmg,evDia];
+ const setCap=t=>{if(typeof capHidden==='function'&&capHidden())return;$('storyCap').textContent=t;};
+ const clrCap=t=>{if($('storyCap').textContent===t)$('storyCap').textContent='';};
+ function wsEventsSync(){
+  const locked=wsEventsLocked(),busy=!!TL.busy;
+  const stimOn=eng.stT>0&&eng.stK==='beta',bolusOn=!!(PUMP.on&&PUMP.next&&PUMP.next.ev==='bsBolus'),emgOn=!!mods.emg,diaOn=!!mods.diathermy;
+  const activeCount=(stimOn?1:0)+(bolusOn?1:0)+(emgOn?1:0)+(diaOn?1:0);
+  evStim.setAttribute('aria-pressed',String(stimOn));evStim.querySelector('small').textContent=stimOn?'Active · tap to stop':'Noxious stimulus';
+  evBolus.setAttribute('aria-pressed',String(bolusOn));evBolus.querySelector('small').textContent=bolusOn?'Running · tap to stop':'Propofol bolus';
+  evEmg.setAttribute('aria-pressed',String(emgOn));evEmg.querySelector('small').textContent=emgOn?'Active · tap to off':'Muscle activity';
+  evDia.setAttribute('aria-pressed',String(diaOn));evDia.querySelector('small').textContent=diaOn?'Active · tap to off':'Electrical noise';
+  drawer.classList.toggle('locked',locked);drawer.dataset.locked=locked?'on':'off';
+  if(locked){for(const b of evBtns)b.disabled=true;}else{for(const b of evBtns)b.disabled=busy;}
+  evStatus.textContent=locked?'Locked in quiz':activeCount?`${activeCount} active`:'';
+  evStatus.className='ws-events-status'+(locked?' is-locked':activeCount?' is-active':'');
+  evNote.textContent=locked?'Locked during scripted quizzes so checkpoints stay consistent.':'Trigger teaching events or artefacts during free exploration.';
+ }
+ window.wsEventsSync=wsEventsSync;
+ evStim.addEventListener('click',()=>{if(evStim.disabled||wsEventsLocked()||TL.busy)return;
+  if(eng.stT>0&&eng.stK==='beta'){eng.stT=R.eng.stT=0;clrCap(WS_EV_CAP.stim);}
+  else{stimAll('beta');if(paused)$('pause').click();setCap(WS_EV_CAP.stim);}
+  applyTarget();dirty=true;wsEventsSync();});
+ evBolus.addEventListener('click',()=>{if(evBolus.disabled||wsEventsLocked()||TL.busy)return;
+  wsWake=false;
+  if(PUMP.on&&PUMP.next&&PUMP.next.ev==='bsBolus'){
+   const back=PUMP.next.target;pumpSet({target:back});
+   setCap(`Burst-suppression bolus stopped: propofol target returned to ${pf(back)} µg/ml.`);
+  }else{
+   if(story?.case&&typeof caseUrl==='function')caseUrl(null);stopStory();
+   if(PUMP.on){
+    const back=PUMP.target>=6.5?3.5:PUMP.target,peak=PUMP.mode==='Cp'?8:(PUMP.target>=6.5?8:7);
+    const was=`Burst-suppression bolus: propofol target raised to ${pf(peak)} µg/ml for 2 min, then back to ${pf(back)} µg/ml. Watch SR rise and bursts alternate with flat EEG.`;
+    const after=`Bolus complete: propofol target returned to ${pf(back)} µg/ml. Watch burst suppression clear as Ce falls.`;
+    pumpSet({target:peak});PUMP.next={at:simT+120,target:back,ev:'bsBolus',was,cap:after};setCap(was);
+   }else{depth=0.95;$('depth').value=95;applyTarget();setCap(WS_EV_CAP.bolus);}
+   if(paused)$('pause').click();
+  }
+  dirty=true;wsEventsSync();});
+ evEmg.addEventListener('click',()=>{if(evEmg.disabled||wsEventsLocked()||TL.busy)return;
+  mods.emg=!mods.emg;if($('mEmg'))$('mEmg').checked=mods.emg;
+  if(mods.emg&&mods.nmbMode==='on')setNmb('off');
+  applyTarget();if(mods.emg&&paused)$('pause').click();
+  if(mods.emg)setCap(WS_EV_CAP.emg);else clrCap(WS_EV_CAP.emg);
+  dirty=true;wsEventsSync();});
+ evDia.addEventListener('click',()=>{if(evDia.disabled||wsEventsLocked()||TL.busy)return;
+  mods.diathermy=!mods.diathermy;if($('mDia'))$('mDia').checked=mods.diathermy;
+  applyTarget();if(mods.diathermy&&paused)$('pause').click();
+  if(mods.diathermy)setCap(WS_EV_CAP.dia);else clrCap(WS_EV_CAP.dia);
+  dirty=true;wsEventsSync();});
+ if(typeof qzLocks==='function')qzLocks();
+ wsEventsSync();setInterval(wsEventsSync,300);}
 // Playback speed: six keys instead of the main page's slider popover, which the dock's scrolling clipped in the side column
 // (owner, 25 Nov 2026: "It should increase the speed of everything, except of course the EEG itself. I don't need a slider
 // that is so precise, it can just be like six buttons"). Speed scales the sim clock: engine, DSA, index, SEF, trends, pump,
