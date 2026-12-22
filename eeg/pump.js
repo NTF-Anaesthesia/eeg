@@ -117,8 +117,10 @@ function pumpApply(){if(!PUMP.on)return;const ce=pumpCe();
  for(const e of [eng,R.eng])if(e.de&&typeof e.de==='object'){e.de.propofol=mix.propofol;e.de.ketamine=mix.ketamine;e.de.dex=mix.dex;}}
 // advance the pump by dt sim seconds: a new rate every update interval, exact PK in between
 function pumpStep(dt){if(!PUMP.on)return;let left=dt;
- if(PUMP.next&&simT>=PUMP.next.at){const n=PUMP.next;PUMP.next=null;PUMP.target=n.target;PUMP.acc=0;pumpUI();
-  if(n.cap&&$('storyCap').textContent===n.was)$('storyCap').textContent=n.cap;}
+ if(PUMP.next&&simT>=PUMP.next.at){let cap=null,was=null;
+  while(PUMP.next&&simT>=PUMP.next.at){const n=PUMP.next;PUMP.next=n.next||null;PUMP.target=n.target;if(n.mode)PUMP.mode=n.mode;PUMP.acc=0;
+   if(n.cap&&($('storyCap').textContent===n.was||was&&n.was===was)){cap=n.cap;was=n.cap;}}
+  pumpUI();if(cap)$('storyCap').textContent=cap;}
  while(left>1e-9){if(PUMP.acc<=1e-9){const tg=PUMP.target,rMax=TCI_SET.maxMlH*TCI_SET.conc/60;
    const d=tciRate(PUMP.mode,PUMP.m,PUMP.s,tg,TCI_SET.updateSec/60,rMax,PUMP.mode==='Ce'?TCI_SET.cpMaxRatio*tg:undefined);PUMP.r=d.r;PUMP.kind=d.kind;PUMP.acc=TCI_SET.updateSec;}
   const h=Math.min(left,PUMP.acc);PUMP.s=tciStep(PUMP.m,PUMP.s,PUMP.r,h/60);PUMP.mg+=PUMP.r*h/60;PUMP.acc-=h;left-=h;}
@@ -127,8 +129,10 @@ function pumpStep(dt){if(!PUMP.on)return;let left=dt;
  pumpApply();}
 // timeline save points (timeline.js): the whole pump, so going back restores the infusion too
 const kdxSave=L=>Object.assign({},L,{s:L.s.slice(),m:null});
-function pumpSave(){return {on:PUMP.on,model:PUMP.model,mode:PUMP.mode,pt:Object.assign({},PUMP.pt),target:PUMP.target,sevoEt:PUMP.sevoEt,remi:PUMP.remi,opioid:PUMP.opioid,next:PUMP.next&&Object.assign({},PUMP.next),s:PUMP.s.slice(),r:PUMP.r,kind:PUMP.kind,acc:PUMP.acc,mg:PUMP.mg,k:kdxSave(PUMP.k),x:kdxSave(PUMP.x)};}
-function pumpLoad(x){if(!x)return;Object.assign(PUMP,x,{opioid:x.opioid??PUMP_OPIOID,next:x.next?Object.assign({},x.next):null,pt:Object.assign({},x.pt),s:x.s.slice(),k:kdxSave(x.k||kdxLine()),x:kdxSave(x.x||kdxLine())});PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);pumpModes();pumpApply();pumpUI();}
+const nextSave=n=>n?Object.assign({},n,{next:nextSave(n.next)}):null;
+function pumpSave(){return {on:PUMP.on,model:PUMP.model,mode:PUMP.mode,pt:Object.assign({},PUMP.pt),target:PUMP.target,sevoEt:PUMP.sevoEt,remi:PUMP.remi,opioid:PUMP.opioid,next:nextSave(PUMP.next),s:PUMP.s.slice(),r:PUMP.r,kind:PUMP.kind,acc:PUMP.acc,mg:PUMP.mg,k:kdxSave(PUMP.k),x:kdxSave(PUMP.x)};}
+function pumpTrim(){PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);}
+function pumpLoad(x){if(!x)return;Object.assign(PUMP,x,{opioid:x.opioid??PUMP_OPIOID,next:nextSave(x.next),pt:Object.assign({},x.pt),s:x.s.slice(),k:kdxSave(x.k||kdxLine()),x:kdxSave(x.x||kdxLine())});pumpTrim();pumpModes();pumpApply();pumpUI();}
 const pumpKey=()=>[PUMP.model,PUMP.mode,PUMP.pt.age,PUMP.target,PUMP.sevoEt,PUMP.remi,PUMP.opioid,PUMP.k.inf,PUMP.k.n,PUMP.x.inf,PUMP.x.n].join('|');
 
 // ----- panel -----
@@ -213,13 +217,13 @@ function pumpSet(o){if(!PUMP.on)pumpStart();for(const k of ['target','sevoEt','r
  if(o.ketInf!=null)PUMP.k.inf=o.ketInf;if(o.dexInf!=null)PUMP.x.inf=o.dexInf;
  if(o.ketBolus)kdxGive(PUMP.k,o.ketBolus,0.5);if(o.dexLoad)kdxGive(PUMP.x,o.dexLoad,10);
  pumpApply();pumpUI();}
-pumpBox.querySelector('#pModeSeg').addEventListener('click',e=>{if(pumpQuizLocked())return;const b=e.target.closest('button');if(b){PUMP.mode=b.dataset.m;PUMP.acc=0;pumpUI();}});
+pumpBox.querySelector('#pModeSeg').addEventListener('click',e=>{if(pumpQuizLocked())return;const b=e.target.closest('button');if(b){PUMP.mode=b.dataset.m;if(PUMP.next?.mode)delete PUMP.next.mode;PUMP.acc=0;pumpUI();}});
 $('pModel').onchange=e=>{if(pumpQuizLocked())return;PUMP.model=e.target.value;pumpModes();pumpUI();};
 const ptIn=()=>{const n=(id,lo,hi,d)=>{const v=+$(id).value;return v>=lo&&v<=hi?v:d;};
  PUMP.pt={sex:$('pSex').value,age:n('pAge',18,90,PUMP.pt.age),height:n('pHt',140,210,PUMP.pt.height),weight:n('pWt',40,160,PUMP.pt.weight)};pumpModes();};
 for(const id of pumpPatientIds)$(id).addEventListener('change',()=>{if(pumpQuizLocked())return;ptIn();pumpApply();applyTarget();pumpUI();});
 $('pAge').addEventListener('input',()=>{if(pumpQuizLocked())return;const v=+$('pAge').value;if(v>=18&&v<=90){PUMP.pt.age=v;pumpModes();pumpApply();applyTarget();const ageNote=$('pAgeNote');if(ageNote){ageNote.hidden=v<=45;if(v>45)ageNote.textContent=`Age ${v} EEG phenotype: weaker, slower alpha & greater depth sensitivity`;}}});
-$('pReset').onclick=()=>{if(pumpQuizLocked())return;pumpStart();$('storyCap').textContent='';if(typeof caseUrl==='function')caseUrl(null);}; // Reset ends a case: no caption, no ?case=
+$('pReset').onclick=()=>{if(pumpQuizLocked())return;if(PUMP.next?.ev==='bsBolus'&&PUMP.next.mode)PUMP.mode=PUMP.next.mode;pumpStart();$('storyCap').textContent='';if(typeof caseUrl==='function')caseUrl(null);}; // Reset ends a case: no caption, no ?case=
 // a manual change ends any case or demo and clears its caption, so an old Induce or Emerge caption never sits beside a new
 // target (owner, 25 Nov 2026: "Emergence: drug targets are zero" stayed up at a 6.3 µg/ml target)
 const pumpManual=()=>{if(story?.case&&typeof caseUrl==='function')caseUrl(null);stopStory();$('storyCap').textContent='';},pumpAddOn=()=>{if(!story)$('storyCap').textContent='';};
@@ -240,7 +244,7 @@ $('pRemi').addEventListener('input',e=>{if(pumpQuizLocked())return;pumpManual();
 // the opioid key (a toggle, 44 px for iPads) can be changed during a case without stopping it, like the add-on lines
 $('pOpioid').addEventListener('click',()=>{if(pumpQuizLocked())return;pumpAddOn();pumpSet({opioid:!PUMP.opioid});});
 // Emerge: every pump target to zero; the predicted levels then fall by the model (propofol) and the engine's lag (the rest)
-$('wakeBtn').addEventListener('click',()=>{if(PUMP.on){PUMP.k.left=PUMP.x.left=0;pumpSet({target:0,sevoEt:0,remi:0,ketInf:0,dexInf:0});}});
+$('wakeBtn').addEventListener('click',()=>{if(PUMP.on){const mode=PUMP.next?.ev==='bsBolus'&&PUMP.next.mode?PUMP.next.mode:null;PUMP.k.left=PUMP.x.left=0;pumpSet(Object.assign({target:0,sevoEt:0,remi:0,ketInf:0,dexInf:0},mode?{mode}:{}));}});
 // any other agent, a preset combination or a lesson turns the pump off
 for(const name of ['setDrug','selectMix']){const f=window[name];window[name]=function(...a){pumpOff();return f.apply(this,a);};}
 setInterval(pumpRead,500);

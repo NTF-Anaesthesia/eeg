@@ -271,7 +271,7 @@ body.presenting{overflow:hidden}
 .state-list button:disabled{opacity:.5;cursor:not-allowed}
 
 /* Mobile presentation follows DESIGN-APP.md: warm surfaces, touch controls and safe areas. */
-#learningButton{display:none!important}
+#monitor #learningButton{display:none}
 #monitor .apptitle{font-weight:400}
 #learningSheet{max-width:none;max-height:none;padding:0;border:0;color:var(--fg);background:var(--paper,#fbfaf6);box-sizing:border-box;box-shadow:0 16px 60px var(--fg)30}
 #learningSheet::backdrop{background:var(--fg)66}
@@ -288,7 +288,6 @@ body.presenting{overflow:hidden}
 #monitor.mobile-app #advanceChannels{order:2;width:100%;justify-content:space-between;border:0;padding:0;margin:0}
 #monitor.mobile-app #channelChoice{flex:1;max-width:280px;border-radius:12px;padding:3px;background:#e6e1d6}
 #monitor.mobile-app #channelChoice button{flex:1;border-radius:9px;font-size:14px;min-height:44px}
-#monitor.mobile-app #channelChoice button[aria-pressed=true]{background:var(--paper,#fbfaf6)}
 #monitor.mobile-app .icon-button{border-radius:12px}
 #monitor.mobile-app .sim{height:100%;min-height:0;display:block;overflow:hidden}
 #monitor.mobile-app .live-workspace{height:100%;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:0}
@@ -300,7 +299,7 @@ body.presenting{overflow:hidden}
 #monitor.mobile-app .story .row{gap:4px;justify-content:space-between}
 #monitor.mobile-app .story button{flex:1;min-width:0;padding:8px 6px;font-size:14px;border-radius:12px}
 #monitor.mobile-app #storyBtn{margin-left:0}
-#monitor.mobile-app #learningButton{display:inline-flex!important;width:auto;gap:5px;background:#e8ded7;color:var(--accent)}
+#monitor.mobile-app #learningButton{display:inline-flex;width:auto;gap:5px;background:#e8ded7;color:var(--accent)}
 #monitor.mobile-app #learningButton svg{width:19px;height:19px}
 #monitor.mobile-app #presetSeg button{font-size:13px;border-radius:10px}
 #monitor.mobile-app #examplePicker>summary,#monitor.mobile-app #examplePlay,#monitor.mobile-app #exampleOptions button,#monitor.mobile-app #mixComparison{border-radius:12px}
@@ -319,7 +318,7 @@ body.presenting{overflow:hidden}
  #monitor.mobile-app #sensorLabel{display:none}
  #monitor.mobile-app .live-workspace{grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:minmax(0,1fr)}
  #monitor.mobile-app .screens{grid-row:1;grid-column:1;padding:6px}
- #monitor.mobile-app .panel{grid-column:2;grid-row:1;height:100%;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:8px 12px;border-top:0;border-left:1px solid var(--line);overflow:auto}
+ #monitor.mobile-app .panel{grid-column:2;grid-row:1;height:100%;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;gap:6px;padding:8px 12px;border-top:0;border-left:1px solid var(--line);overflow:auto}
  #monitor.mobile-app .depth-head{min-height:44px;display:grid;grid-template-columns:minmax(0,1fr);gap:0}
  #monitor.mobile-app #agentChoice{width:100%;max-width:none;font-size:16px}
  #monitor.mobile-app #tgtBis{font-size:12px;margin:0}
