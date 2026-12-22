@@ -4,13 +4,45 @@ const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:pr
 const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const BASE=process.env.EEG_URL||`http://localhost:${process.env.PORT||8080}/eeg/`;
 const ids={vista:'vista',advance:'advS',sedline:'sedS',philips:'pvS',classic:'classicWrap'};
+async function waitForFit(full){
+ await page.waitForFunction(full=>$('fullScreen').getAttribute('aria-pressed')===String(full),full);
+ await page.evaluate(async()=>{
+  await document.fonts.ready;
+  let previous,stable=0;
+  for(let frame=0;frame<60;frame++){
+   await new Promise(requestAnimationFrame);
+   const device=stage.querySelector(':scope > :not([hidden])');
+   const geometry=[stage,device,panel].flatMap(el=>{
+    const {x,y,width,height}=el.getBoundingClientRect();
+    return [x,y,width,height];
+   }).join(',');
+   stable=!fitPending&&geometry===previous?stable+1:0;
+   if(stable===2)return;
+   previous=fitPending?undefined:geometry;
+  }
+  throw new Error('Monitor layout did not settle');
+ });
+}
+
 try{
  for(const [width,height] of [[1440,900],[1366,768],[1920,1080],[1280,720],[2560,1440],[1024,768],[390,844],[844,390]]){
   await page.setViewportSize({width,height});await page.goto(BASE);await page.waitForFunction(()=>TL.t0!=null);
   for(const skin of Object.keys(ids)){
-   await page.selectOption('#monitorChoice',skin);await page.waitForTimeout(300);
+   if((width===844&&skin==='vista')||(width===1280&&skin==='sedline')){
+    const immediate=await page.evaluate(skin=>{
+     const choice=$('monitorChoice');
+     choice.value=skin;
+     choice.dispatchEvent(new Event('change',{bubbles:true}));
+     const device=$(skin==='vista'?'vistaWrap':'sedWrap').getBoundingClientRect();
+     const bounds=stage.getBoundingClientRect();
+     return {bottom:device.bottom,stageBottom:bounds.bottom,right:device.right,dockLeft:panel.getBoundingClientRect().left};
+    },skin);
+    assert.ok(immediate.bottom<=immediate.stageBottom,`${width} ${skin}: device fits immediately after switching (${immediate.bottom} <= ${immediate.stageBottom})`);
+    if(skin==='sedline')assert.ok(immediate.dockLeft>=immediate.right+14,'SedLine dock starts in the right column immediately');
+   }else await page.selectOption('#monitorChoice',skin);
    for(const full of [false,true]){
-    if(full)await page.click('#fullScreen');await page.waitForTimeout(200);
+    if(full)await page.click('#fullScreen');
+    await waitForFit(full);
     const dim=await page.evaluate(id=>{const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};return {m:rect(document.getElementById(id)),s:rect(document.querySelector('#monitor .screens')),device:rect(document.getElementById({vista:'vistaWrap',advS:'advWrap',sedS:'sedWrap',pvS:'pvWrap',classicWrap:'classicWrap'}[id])),notes:rect(document.querySelector('#observationNotes')),dock:rect(document.querySelector('#monitor .panel')),overflow:document.documentElement.scrollWidth>innerWidth+1}},ids[skin]);
     const {m,s,dock}=dim,label=`${width}×${height} ${skin} ${full?'fullscreen':'page'}`;
     assert.ok(m.w>120&&m.h>100,`${label}: monitor cannot collapse (${m.w}×${m.h})`);
@@ -32,7 +64,7 @@ try{
     assert.ok(!dim.overflow,`${label}: no horizontal overflow`);
     if(full){assert.ok(dock.bottom<=height+1,`${label}: controls fit in viewport`);assert.ok(dock.y>=s.bottom-1||dock.x>=s.right-1,`${label}: controls do not cover monitor`);}
     if(process.env.EEG_SCREENSHOTS&&full&&['advance','sedline','classic'].includes(skin))await page.screenshot({path:`/tmp/eeg-fixed-${width}-${height}-${skin}.png`});
-    if(full)await page.click('#fullScreen');
+    if(full){await page.click('#fullScreen');await waitForFit(false);}
    }
    if(skin==='advance'){
     assert.ok(await page.evaluate(()=>{advData();return ADV.d.dsa.L.nData>200;}),'Advance immediately displays the existing DSA history');
@@ -48,7 +80,7 @@ try{
       })};
      });
      const before=await geometry();
-     await page.click('#fullScreen');await page.waitForTimeout(250);
+     await page.click('#fullScreen');await waitForFit(true);
      assert.ok(await page.locator('#advS').isVisible(),'fullscreen retains the original Advance LCD');
      const after=await geometry();
      assert.ok(Math.abs(after.ratio-1.6)<.005,'Advance LCD keeps its 16:10 aspect ratio');
@@ -57,7 +89,7 @@ try{
       assert.ok(after.width>Math.min(800,width*.56),'desktop fullscreen keeps the monitor large');
       assert.ok(after.width>=before.width,'fullscreen never shrinks the desktop monitor');
      }
-     await page.click('#fullScreen');
+     await page.click('#fullScreen');await waitForFit(false);
     }
    }
   }
