@@ -79,8 +79,15 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&speedControl.open){
 function syncDemoControls(){
  channels.hidden=mon.skin!=='advance';workspace.dataset.mode=mode;workspace.dataset.skin=mon.skin;
  if(workspace.dataset.view!==view){workspace.dataset.view=view;dirty=true;}
- if(lastFittedSkin!==mon.skin){lastFittedSkin=mon.skin;scheduleFit();}
  channels.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.ch===ADV.ch)));agent.value=typeof PUMP!=='undefined'&&PUMP.on?'tci':mode==='mix'?'mix':drug;syncPlayback();if(typeof syncLearning==='function')syncLearning();
+ if(lastFittedSkin!==mon.skin){
+  lastFittedSkin=mon.skin;
+  const height=stage.getBoundingClientRect().height;
+  fitMonitor();
+  // The new grid column can change the available stage height.
+  if(stage.getBoundingClientRect().height!==height)fitMonitor();
+  scheduleFit();
+ }
 }
 setInterval(syncDemoControls,250);
 function presentationUI(on){
@@ -108,10 +115,29 @@ function fitMonitor(){
  // the notes column is 280 px; a page can set --fit-side on .sim for a different side column (the workshop page's control dock)
  const side=parseFloat(hc.getPropertyValue('--fit-side'))||280;
  const available=desktop?host.clientWidth-(parseFloat(hc.paddingLeft)||0)-(parseFloat(hc.paddingRight)||0)-side-parseFloat(hc.columnGap):stage.clientWidth;
- const wrap=$(id),w=available-pad('paddingLeft')-pad('paddingRight'),h=stage.clientHeight-pad('paddingTop')-pad('paddingBottom');if(!wrap||w<=0||h<=0)return;
- // shrink or grow until the device fills the height (fixed bezel parts make one step undershoot)
+ const wrap=$(id),w=available-pad('paddingLeft')-pad('paddingRight');
+ const h=stage.getBoundingClientRect().height-pad('paddingTop')-pad('paddingBottom')-pad('borderTopWidth')-pad('borderBottomWidth');
+ if(!wrap||w<=0||h<=0)return;
  if(mon.skin==='classic'){wrap.style.width=w+'px';wrap.style.height=h+'px';}
- else{wrap.style.height='auto';wrap.style.width=w+'px';for(let i=0;i<6;i++){const r=wrap.getBoundingClientRect();if(r.height<=h+1&&(r.height>=h-4||r.width>=w-1))break;wrap.style.width=Math.max(1,Math.min(w,r.width*h/r.height))+'px';}}
+ else{
+  // Fixed bezel parts make a proportional resize undershoot or overshoot.
+  wrap.style.height='auto';
+  wrap.style.width=w+'px';
+  let r=wrap.getBoundingClientRect();
+  for(let i=0;i<6;i++){
+   const next=Math.max(1,Math.min(w,r.width*h/r.height));
+   if(Math.abs(r.height-h)<.5||Math.abs(next-r.width)<.5)break;
+   wrap.style.width=next+'px';
+   r=wrap.getBoundingClientRect();
+  }
+  // Round down to clear any remaining fractional overflow.
+  while(r.height>h&&r.width>1){
+   const prevWidth=r.width;
+   wrap.style.width=Math.max(1,Math.floor(Math.min(r.width-.5,r.width*h/r.height)))+'px';
+   r=wrap.getBoundingClientRect();
+   if(r.width>=prevWidth)break; // Padding, borders or content can prevent further shrinkage.
+  }
+ }
  // The notes follow the device edge; surplus width belongs to the notes, not an empty stage. A narrow (portrait) device such as
  // SedLine still gets a column wide enough for the control dock, or its two control rows overlap (owner's video, 19 Oct 2026). SedLine
  // is the exception: its title, notes and dock sit in the right column (demo.css), so the portrait monitor gets the full height.
@@ -121,6 +147,7 @@ function fitMonitor(){
 }
 new ResizeObserver(scheduleFit).observe(stage);new ResizeObserver(scheduleFit).observe(workspace.querySelector('.monhead'));
 window.addEventListener('resize',scheduleFit);
+document.fonts?.ready.then(scheduleFit);
 
 initLearning();
 
