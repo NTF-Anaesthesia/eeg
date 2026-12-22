@@ -95,6 +95,34 @@ try{
    for(const n of ['phase','agent','arousal'])await tap(q,`#quizForm input[name=q_${n}][value="0"]`);
    await tap(q,'#quizCheck');assert.match(await q.textContent('#quizTitle'),/Checkpoint 1: \d of 3/,`${tag}: tap Check answers`);
    await tap(q,'#quizNext');assert.equal(await q.evaluate(()=>paused),false,`${tag}: tap Continue`);
+   // 10b. post-quiz debrief on iPad portrait (820x1180) and landscape (1180x820): breakdown, 44 px jump targets, tap-to-jump
+   if((w===820&&h===1180)||(w===1180&&h===820)){
+    await q.evaluate(()=>{tlRun(story.t0+645-simT);dirty=true;});
+    await q.waitForSelector('#quizCard:not([hidden]) #quizCheck');
+    for(const [n,v] of [['phase',1],['agent',0],['arousal',1]])await tap(q,`#quizForm input[name=q_${n}][value="${v}"]`);
+    await tap(q,'#quizCheck');await tap(q,'#quizNext');
+    await q.evaluate(()=>{tlRun(story.t0+1295-simT);dirty=true;});
+    await q.waitForSelector('#quizCard:not([hidden]) #quizCheck');
+    for(const [n,v] of [['phase',3],['agent',1],['arousal',0]])await tap(q,`#quizForm input[name=q_${n}][value="${v}"]`);
+    await tap(q,'#quizCheck');await tap(q,'#quizNext');
+    await q.evaluate(()=>{tlRun(story.t0+1810-simT);dirty=true;});
+    await q.waitForSelector('#quizCard:not([hidden]) #quizDebrief');await q.waitForTimeout(250);
+    assert.equal(await q.locator('#quizDebrief .quiz-cp').count(),3,`${tag}: debrief shows 3 checkpoints`);
+    assert.ok(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${tag}: debrief has no sideways scroll`);
+    const advD=await box(q,'#advWrap'),cardD=await box(q,'#quizCard');
+    assert.ok(land?cardD.x>=advD.r-1:cardD.y>=advD.b-1,`${tag}: debrief ${land?'beside':'under'} monitor`);
+    const jb=await box(q,'#quizDebrief .quiz-jump[data-cp="0"]');
+    assert.ok(jb.h>=44,`${tag}: debrief Jump button >= 44 px (${Math.round(jb.h)} px)`);
+    await tap(q,'#quizDebrief .quiz-jump[data-cp="0"]');
+    await q.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-345)<=2);
+    assert.equal(await q.evaluate(()=>paused),true,`${tag}: tap Jump to 05:45 pauses at CP1`);
+    assert.match(await q.textContent('#quizJumpText'),/Paused at Checkpoint 1 \(05:45\)/,`${tag}: debrief jump status updated`);
+    await tap(q,'#quizDebrief .quiz-jump[data-cp="1"]');
+    await q.waitForFunction(()=>!TL.busy&&Math.abs((simT-TL.t0)-640)<=2);
+    assert.equal(await q.evaluate(()=>paused),true,`${tag}: tap Jump to 10:40 pauses at CP2`);
+    await tap(q,'#quizReplayBtn');
+    assert.equal(await q.evaluate(()=>paused),false,`${tag}: tap Replay resumes from CP2`);
+   }
    await q.context().close();}
   console.log(`ok ${tag}`);
  }

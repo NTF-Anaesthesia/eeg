@@ -901,11 +901,14 @@ let lastUI=0;let last=performance.now(),dirty=true,colsSinceSnap=0;
 var onColumn=()=>{dirty=true;};
 function frame(now){requestAnimationFrame(frame);try{frameBody(now);}catch(e){const el=$('err');if(el&&el.hidden){el.hidden=false;el.textContent='Display error: '+e.message;}}}
 function frameBody(now){const dt=Math.min(0.1,(now-last)/1000);last=now;
- if(!paused){const target=simT+dt*speed;const need=Math.floor(target*FS)-Math.floor(simT*FS);simT=target;nmStep(dt*speed);if(typeof pumpStep==='function')pumpStep(dt*speed);
-  mirror=speed===1;try{step(need);stepR(need);}finally{mirror=true;}
-  if(speed!==1){const dn=Math.floor((dispT+dt)*FS)-Math.floor(dispT*FS);dispGen(dn);swapCh();try{dispGen(dn);}finally{swapCh();}
-   if(now-dispLast>400&&dispMoved(dispKey,dispSig(eng))){dispRefill();dispLast=now;}}
-  dispT+=dt;runStory();}
+ if(!paused){let target=simT+dt*speed;const cpStop=typeof qzNextTarget==='function'?qzNextTarget(simT,target,true):null;
+  if(cpStop!=null)target=cpStop;const stepDt=Math.max(0,target-simT);
+  if(stepDt>0){const need=Math.floor(target*FS)-Math.floor(simT*FS);simT=target;nmStep(stepDt);if(typeof pumpStep==='function')pumpStep(stepDt);
+   mirror=speed===1;try{step(need);stepR(need);}finally{mirror=true;}
+   if(speed!==1){const dn=Math.floor((dispT+dt)*FS)-Math.floor(dispT*FS);dispGen(dn);swapCh();try{dispGen(dn);}finally{swapCh();}
+    if((cpStop!=null||now-dispLast>400)&&dispMoved(dispKey,dispSig(eng))){dispRefill();dispLast=now;}}
+   dispT+=dt;runStory();}
+  if(typeof qzCaptureDue==='function')qzCaptureDue();}
  if(typeof tlTick==='function')tlTick();
  if(mon.skin==='advance')advTick(dirty);
  if(mon.skin==='sedline')sedTick(dirty);

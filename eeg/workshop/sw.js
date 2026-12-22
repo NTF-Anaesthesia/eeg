@@ -40,6 +40,7 @@ const SHELL = [
   '../share-qr.js',
   '../ws-page.js',
   '../share.js',
+  '../shortcuts.js',
   '../fonts/OpenSans-latin-var.woff2',
   '../fonts/Selawik-Light-latin.woff2',
   '../fonts/Selawik-Regular-latin.woff2',
