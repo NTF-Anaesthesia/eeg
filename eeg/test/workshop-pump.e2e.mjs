@@ -8,7 +8,7 @@ const page=await browser.newPage({viewport:{width:1280,height:860}});const error
 const BASE=`http://localhost:${process.env.PORT||8080}/eeg/`;
 const ready=()=>page.waitForFunction(()=>typeof TL!=='undefined'&&TL.t0!==null&&COLS.length>10);
 const frame=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-const run=secs=>page.evaluate(s=>{tlRun(s);dirty=true;},secs);
+const run=secs=>page.evaluate(s=>{tlRun(s);dirty=true;if(typeof pumpRead==='function')pumpRead();},secs);
 const st=()=>page.evaluate(()=>({on:PUMP.on,ce:pumpCe(),cp:pumpCp(),r:PUMP.r,mg:PUMP.mg,mix:Object.assign({},mix),deL:eng.de.propofol,deR:R.eng.de.propofol,bis:COLS.at(-1).bis,drug,mode}));
 try{
  await page.goto(BASE);await ready();
@@ -25,6 +25,7 @@ try{
  assert.ok(Math.abs(s.mix.propofol-s.ce)<1e-9,'and the mix target');
  await run(300);s=await st();assert.ok(Math.abs(s.ce-4)<0.05,'Ce reaches the target: '+s.ce);assert.ok(s.r>0&&s.r<40,'maintenance rate well below the 133 mg/min maximum: '+s.r);
  assert.ok(s.bis>25&&s.bis<60,'BIS falls into the anaesthetic range at Ce 4: '+s.bis);
+ await page.waitForFunction(()=>/Ce 4\.0 µg\/ml/.test($('pRead').textContent));
  assert.match(await page.textContent('#pRead'),/Ce 4\.0 µg\/ml/,'readout shows Ce');
  const bisProp=s.bis;
  // ketamine on top: faster activity, BIS higher at the same propofol Ce
@@ -78,6 +79,7 @@ try{
  assert.ok(await page.evaluate(()=>PUMP.hist.some(h=>h.t>TL.t0&&h.ce>0)), 'induction records concentration samples');
  await page.evaluate(()=>tlJump(TL.t0));await page.waitForFunction(()=>!TL.busy);
  assert.ok(await page.evaluate(()=>PUMP.hist.every(h=>h.t<=simT)), 'rewind removes future pump samples');
+ assert.equal(await page.evaluate(()=>PUMP.on), true, 'workshop rewind to start keeps the TCI pump active');
  const rewound=await page.evaluate(()=>({time:simT,count:PUMP.hist.length}));
  await run(30);
  assert.ok(await page.evaluate(({time,count})=>PUMP.hist.length>count&&PUMP.hist.at(-1).t>time,rewound), 'pump records new samples after rewind');

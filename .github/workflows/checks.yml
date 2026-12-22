@@ -55,6 +55,7 @@ jobs:
           - { name: EEG workshop speed keys, cmd: "node eeg/test/workshop-speed.e2e.mjs" }
           - { name: EEG workshop QA fixes (real clicks), cmd: "node eeg/test/workshop-qa.e2e.mjs" }
           - { name: EEG workshop flow (Induce, opioid, empty trend, auto-pause), cmd: "node eeg/test/workshop-flow.e2e.mjs" }
+          - { name: EEG workshop events drawer, cmd: "node eeg/test/workshop-events.e2e.mjs" }
           - { name: EEG live PSD / CSA panel, cmd: "node eeg/test/psd.e2e.mjs" }
           - { name: EEG Pin epoch comparison tray, cmd: "node eeg/test/pin-compare.e2e.mjs" }
           - { name: EEG workshop on iPads (WebKit), cmd: "node eeg/test/workshop-ipad.e2e.mjs", browser: webkit }
