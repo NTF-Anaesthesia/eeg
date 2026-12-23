@@ -11,8 +11,8 @@ document.querySelectorAll('#channelChoice button').forEach(b=>b.addEventListener
 // the case caption sits in the control dock here (the main page's notes column is not used)
 panel.querySelector('.story').append($('storyCap'));
 // the pump is this page's drug source: on from the start (a case sets its own patient)
-if(!PUMP.on)pumpStart();
-if(typeof TL!=='undefined'&&TL.snaps.length&&(!TL.snaps[0].pump||!TL.snaps[0].pump.on)){TL.snaps[0].pump=pumpSave();TL.snaps[0].ui=tlUi();}
+if(!PUMP.on){pumpStart();
+ if(typeof TL!=='undefined'&&typeof tlSnap==='function'){TL.snaps=[];TL.events=[];TL.key='';TL.t0=simT;TL.max=simT;tlSnap();tlAfter();}}
 // the NTF Anaesthesia logo heads the workshop banner (links back to the site)
 {const b=$('wsBanner');if(b){const a=document.createElement('a');a.className='ws-logo';a.href='https://anantf.com/';a.setAttribute('aria-label','NTF Anaesthesia home');
  a.innerHTML='<img src="../assets/ana-ntf-logo.svg?v=clean" alt="NTF Anaesthesia" width="229" height="120">';b.prepend(a);
@@ -134,6 +134,13 @@ const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAt
   dirty=true;wsEventsSync();});
  if(typeof qzLocks==='function')qzLocks();
  wsEventsSync();setInterval(wsEventsSync,300);}
+// Collapsible clinical states & artefacts on the workshop page (closed by default; hidden/locked during quiz)
+{if(typeof CLINICAL_STATES!=='undefined'&&typeof toggleClinicalState==='function'){
+ const det=document.createElement('details');det.id='wsStates';det.className='ws-states';
+ det.innerHTML='<summary><span>States &amp; artefacts</span><span id="wsStatesBadge" class="state-badge"></span></summary><div class="ws-state-btns" role="group" aria-label="Clinical states and artefacts">'+CLINICAL_STATES.map(s=>`<button type="button" id="ws_${s.key}" data-clinical-state="${s.key}" aria-pressed="false">${s.label}</button>`).join('')+'</div>';
+ panel.append(det);
+ det.querySelectorAll('[data-clinical-state]').forEach(b=>b.addEventListener('click',()=>toggleClinicalState(b.dataset.clinicalState)));
+ if(typeof syncClinicalStates==='function')syncClinicalStates();}}
 // Playback speed: six keys instead of the main page's slider popover, which the dock's scrolling clipped in the side column
 // (owner, 25 Nov 2026: "It should increase the speed of everything, except of course the EEG itself. I don't need a slider
 // that is so precise, it can just be like six buttons"). Speed scales the sim clock: engine, DSA, index, SEF, trends, pump,

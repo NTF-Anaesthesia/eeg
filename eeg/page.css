@@ -159,6 +159,9 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 /* Quiz */
 .quiz{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}
 @media (max-width:800px){.quiz{grid-template-columns:minmax(0,1fr)}}
+.quiz-dsa-pick{cursor:pointer}
+.quiz-raw-wrap{display:grid;gap:6px;padding-top:8px;border-top:1px solid #1a2538}
+.quiz-raw-wrap canvas{display:block;width:100%}
 .opts{display:grid;gap:8px}
 .opts button{text-align:left;border:1px solid var(--control);background:var(--bg);color:var(--fg);padding:11px 14px;min-height:44px;border-radius:0;font-size:15px}
 .opts button:hover:not(.right):not(.wrong){background:#e9e5dc}

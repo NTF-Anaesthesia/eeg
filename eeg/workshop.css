@@ -14,6 +14,8 @@
 #monitor .pump select,#monitor .pump input[type=number]{min-height:36px;padding:4px 6px;border:1px solid var(--line);background:var(--paper,#fffdf8);color:var(--fg-2,#2d2b27);font:inherit;border-radius:4px}
 #monitor .pump input[type=number]{width:4.2em}
 #monitor .pump-pt label{display:inline-flex;align-items:center;gap:4px}
+#monitor .pump-age-note{margin:0;padding:4px 8px;border-left:3px solid var(--accent);background:var(--soft,#eee6df);color:var(--fg-2,#2d2b27);font-size:12px;line-height:1.35}
+#monitor .pump-age-note[hidden]{display:none}
 #monitor .pump-mode{display:inline-flex;gap:0;margin:0}
 #monitor .pump-mode button,#monitor .pump-reset{min-height:36px;min-width:44px;padding:4px 10px;border:1px solid var(--line);background:transparent;color:var(--fg-2,#504e47);font:500 13px/1 var(--f-body)}
 #monitor .pump-mode button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}

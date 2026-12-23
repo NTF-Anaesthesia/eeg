@@ -19,7 +19,22 @@ Part of the BIS to DSA / processed EEG notes. Index: [../NOTES.md](../NOTES.md).
 - N₂O: a little 30-Hz-ish gamma and beta, slightly less alpha and slow (Hirota 2006; Foster & Liley 2011), plus a little
   depth; sevo + N₂O reads within a few points of sevo alone.
 - Older patient (Purdon 2015): all power lower, alpha about 9 dB lower and 1 Hz slower (0.5 Hz with sevo), and
-  suppression appears at a lighter depth (the `bs` term is taken from depth + 0.12).
+  suppression appears at a lighter depth (the `bs` term is taken from depth + 0.12). In TCI pump mode (`pump.js`), the
+  patient's age input couples smoothly into the same phenotype above age 45 (0 at age ≤ 45 so baseline age 40–45 is
+  unchanged, ramping smoothly to full older-brain scaling and +0.12 burst-suppression depth shift by age 80 without
+  double-counting when `mods.elderly` is also set).
+- Selectable clinical states and artefacts (22 Dec 2026):
+  - **N₂O transition** (`mods.n2oTrans`; Pavone 2016, PMID 26118489, PMC4675698): clinically, switching from volatile
+    anaesthesia to high-concentration N₂O produces a transient (typically minutes-long) large-amplitude slow-delta
+    oscillation with reduced alpha and reduced beta/gamma activity, followed by increased beta/gamma activity as
+    slow-delta dissipates. In the live simulator, this sequence is compressed (~0–42 s slow-delta surge with suppressed
+    alpha and beta/gamma, ~46–70 s dissipation of slow-delta with emerging beta/gamma) and the post-surge pattern holds
+    until toggled off (toggling off fades smoothly back to baseline without replaying the slow-delta surge); the
+    2½-minute Pattern Library and Name that DSA strip shows baseline sevoflurane (`0–20 s`) → transient slow-delta surge
+    with reduced fast power → slow-delta dissipation with elevated beta/gamma (`at: 20 s` on).
+  - **ECG bleed-through** (`mods.ecg`; Myles & Cairo, *Anesth Analg* 2004;98(3):706-707, PMID 14980924, DOI 10.1213/01.ane.0000099360.49186.6b; Dahaba, *Anesth Analg* 2005;101(3):765-773, PMID 16115989, DOI 10.1213/01.ane.0000167269.62966.af): periodic cardiac-rate QRS complexes (~72 bpm, ~58 µV,
+    synchronized across hemispheres) on the raw EEG without tripping gross artefact rejection (SQI stays high), which can
+    falsely lower SR during suppression (and slightly raise model BIS in non-suppressed states).
 
 ## Muscle relaxant
 

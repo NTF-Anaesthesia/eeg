@@ -15,7 +15,7 @@
 //  - Bruhn J et al., J Clin Monit Comput 2000;16:593-6 (DOI 10.1023/a:1012216600170): BIS behaviour during burst suppression (SR)
 // relaxant: the page's 'on' mode holds a full block through surgery (no facial EMG); reversal returns to 'off'
 const caseOwnedMods={elderly:false,emg:false,diathermy:false,asym:false,nmb:false};
-let casePrevCh=null,caseChAuto=false;
+let casePrevCh=null,caseChAuto=false,casePrevPt=null;
 function ownCaseMod(k,on){if(k in caseOwnedMods)caseOwnedMods[k]=!!on;}
 function clearCaseOwnedFlags(){for(const k in caseOwnedMods)caseOwnedMods[k]=false;}
 const relax=()=>{caseOwnedMods.nmb=true;setNmb('on');},reverse=()=>{caseOwnedMods.nmb=false;setNmb('off');};
@@ -25,14 +25,17 @@ function restoreCaseView(){if(casePrevCh==null)return;const target=casePrevCh;ca
  if(typeof ADV!=='undefined'&&ADV.ch!==target){const b=document.querySelector(`#channelChoice [data-ch="${target}"]`);
   if(mon.skin==='advance'&&b){caseChAuto=true;try{b.click();}finally{caseChAuto=false;}}
   else{ADV.ch=target;ADV.hc=null;ADV.chartKey=null;}}}
+function pumpHasDrug(){return typeof PUMP!=='undefined'&&PUMP.on&&(PUMP.mg>0||PUMP.k.tot>0||PUMP.x.tot>0||PUMP.sevoEt>0||PUMP.remi>0);}
 function clearCaseMods(opts){let ch=false;
  if(caseOwnedMods.elderly){caseOwnedMods.elderly=false;if(mods.elderly){mods.elderly=false;if($('mElder'))$('mElder').checked=false;ch=true;}}
  for(const [k,id] of SMODS)if(caseOwnedMods[k]){caseOwnedMods[k]=false;if(mods[k]){mods[k]=false;if($(id))$(id).checked=false;ch=true;}}
  if(caseOwnedMods.asym){caseOwnedMods.asym=false;if(mods.asym){if(typeof setAsym==='function')setAsym('');else mods.asym='';ch=true;}}
  if(caseOwnedMods.nmb){caseOwnedMods.nmb=false;if(mods.nmbMode==='on'){nmReset();mods.nmbK=0;mods.nmb=false;if(typeof setNmb==='function')setNmb('off');else mods.nmbMode='off';ch=true;}}
+ if(casePrevPt&&typeof PUMP!=='undefined'&&!pumpHasDrug()){PUMP.pt=Object.assign({},casePrevPt);casePrevPt=null;if(typeof pumpModes==='function')pumpModes();if(typeof pumpApply==='function')pumpApply();if(typeof pumpUI==='function')pumpUI();ch=true;}
  if(!opts?.keepView)restoreCaseView();
  if(ch){applyTarget();dirty=true;if(typeof wsEventsSync==='function')wsEventsSync();if(typeof syncLearning==='function')syncLearning();}}
 document.querySelectorAll('#channelChoice button').forEach(b=>b.addEventListener('click',()=>{if(!caseChAuto)casePrevCh=null;}));
+if(typeof pumpPatientIds!=='undefined')for(const id of pumpPatientIds)if($(id))$(id).addEventListener('change',()=>{casePrevPt=null;});
 const CASES={
  tci:{label:'Propofol TCI: induction to emergence',pt:{sex:'M',age:45,height:172,weight:72},model:'schnider',steps:[
   {at:0,pump:{target:0},cap:'Awake baseline before induction. Note the raw EEG, the DSA and SEF95.',ev:'Awake baseline.'},
@@ -113,11 +116,11 @@ function wsTrendStart(){ADV.pre=null;ADV.review=null;ADV.win=5;ADV.t0=ADV.cut=Ma
 // start a case: awake pre-roll so the index and raw EEG are settled (the trend starts empty), a fresh timeline, the pump set for this patient, then the steps
 function startCase(id){const c=CASES[id];if(!c||TL.busy)return false;stopStory();learningFocus=null;clearCaseOwnedFlags();
  nmReset();setNmb('off');if(typeof setAsym==='function')setAsym('');else mods.asym='';
- mods.elderly=!!c.elderly;caseOwnedMods.elderly=mods.elderly;mods.emg=mods.diathermy=mods.blink=mods.warmer=false;for(const [k,el] of SMODS)if($(el))$(el).checked=false;if($('mElder'))$('mElder').checked=mods.elderly;
+ mods.elderly=!!c.elderly;caseOwnedMods.elderly=mods.elderly;mods.emg=mods.diathermy=mods.blink=mods.warmer=mods.n2oTrans=mods.ecg=false;if(typeof syncClinicalStates==='function')syncClinicalStates();for(const [k,el] of SMODS)if($(el))$(el).checked=false;if($('mElder'))$('mElder').checked=mods.elderly;
  if(c.bi){if(mon.skin==='advance'&&typeof ADV!=='undefined'&&ADV.ch!==4){const urlBi=new URLSearchParams(location.search).get('bi')==='1';if(!urlBi&&casePrevCh==null)casePrevCh=ADV.ch;const b=document.querySelector('#channelChoice [data-ch="4"]');if(b){caseChAuto=true;try{b.click();}finally{caseChAuto=false;}}}}
  else restoreCaseView();
  if(typeof wsEventsSync==='function')wsEventsSync();
- eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';pumpStart();PUMP.opioid=false;PUMP.model=c.model;PUMP.pt=Object.assign({},c.pt);pumpModes();pumpUI();snapAll();
+ eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';if(casePrevPt==null&&typeof PUMP!=='undefined')casePrevPt=Object.assign({},PUMP.pt);pumpStart();PUMP.opioid=false;PUMP.model=c.model;PUMP.pt=Object.assign({},c.pt);pumpModes();pumpApply();pumpUI();snapAll();
  step(300*FS);stepR(300*FS);simT+=300;wsTrendStart();
  TL.snaps=[];TL.events=[];TL.key='';TL.t0=simT;TL.max=simT;tim.sup=tim.low=R.tim.sup=R.tim.low=0;PUMP.hist=[];
  story={t0:simT,i:-1,case:id,steps:c.steps};runStory();tlSnap();tlAfter();if(!window.speedPicked)setSpeed(5);if(paused)$('pause').click();

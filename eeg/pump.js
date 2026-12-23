@@ -109,7 +109,9 @@ pumpModes();
 const pumpCe=()=>Math.max(0,tciCe(PUMP.m,PUMP.s)),pumpCp=()=>Math.max(0,tciCp(PUMP.m,PUMP.s));
 const pumpSevoMac=()=>PUMP.sevoEt/sevoMacAge(PUMP.pt.age);
 // put the pump's levels into the drug mix; propofol Ce also straight into both effect sites (the model's ke0 is the lag)
+function pumpSyncAge(){const next=PUMP.on?PUMP.pt.age:null;if(mods.age!==next){mods.age=next;if(typeof applyTarget==='function')applyTarget();if(typeof syncLearning==='function')syncLearning();}}
 function pumpApply(){if(!PUMP.on)return;const ce=pumpCe();
+ pumpSyncAge();
  mix.propofol=Math.min(MIXMAX.propofol,ce);mix.sevo=Math.min(MIXMAX.sevo,pumpSevoMac());mix.remi=PUMP.remi;
  mix.opioid=PUMP.opioid?1:0;mix.ketamine=Math.min(1,kdxCe(PUMP.k)/KDX_SCALE);mix.dex=Math.min(1,kdxCe(PUMP.x)/KDX_SCALE);
  for(const e of [eng,R.eng])if(e.de&&typeof e.de==='object'){e.de.propofol=mix.propofol;e.de.ketamine=mix.ketamine;e.de.dex=mix.dex;}}
@@ -131,7 +133,7 @@ const nextSave=n=>n?Object.assign({},n,{next:nextSave(n.next)}):null;
 function pumpSave(){return {on:PUMP.on,model:PUMP.model,mode:PUMP.mode,pt:Object.assign({},PUMP.pt),target:PUMP.target,sevoEt:PUMP.sevoEt,remi:PUMP.remi,opioid:PUMP.opioid,next:nextSave(PUMP.next),s:PUMP.s.slice(),r:PUMP.r,kind:PUMP.kind,acc:PUMP.acc,mg:PUMP.mg,k:kdxSave(PUMP.k),x:kdxSave(PUMP.x)};}
 function pumpTrim(){PUMP.hist=PUMP.hist.filter(h=>h.t<=simT);}
 function pumpLoad(x){if(!x)return;Object.assign(PUMP,x,{opioid:x.opioid??PUMP_OPIOID,next:nextSave(x.next),pt:Object.assign({},x.pt),s:x.s.slice(),k:kdxSave(x.k||kdxLine()),x:kdxSave(x.x||kdxLine())});pumpTrim();pumpModes();pumpApply();pumpUI();}
-const pumpKey=()=>[PUMP.model,PUMP.mode,PUMP.target,PUMP.sevoEt,PUMP.remi,PUMP.opioid,PUMP.k.inf,PUMP.k.n,PUMP.x.inf,PUMP.x.n].join('|');
+const pumpKey=()=>[PUMP.model,PUMP.mode,PUMP.pt.age,PUMP.target,PUMP.sevoEt,PUMP.remi,PUMP.opioid,PUMP.k.inf,PUMP.k.n,PUMP.x.inf,PUMP.x.n].join('|');
 
 // ----- panel -----
 const pumpBox=document.createElement('div');pumpBox.className='ctl pump';pumpBox.id='pumpCtl';pumpBox.hidden=true;
@@ -144,6 +146,7 @@ pumpBox.innerHTML=`<div class="pump-row pump-head"><b>TCI propofol</b>
  <label>Age <input id="pAge" type="number" min="18" max="90" step="1" value="40"></label>
  <label>cm <input id="pHt" type="number" min="140" max="210" step="1" value="170"></label>
  <label>kg <input id="pWt" type="number" min="40" max="160" step="1" value="70"></label></div>
+<p class="pump-age-note" id="pAgeNote" hidden></p>
 <label class="pump-row pump-slider"><span>Target <output id="pTgtV">0.0</output> µg/ml</span><input id="pTgt" type="range" min="0" max="8" step="0.1" value="0"></label>
 <div class="pump-row pump-check"><button type="button" id="pOpioid" class="pump-toggle" aria-pressed="true">Opioid on board</button><small>about remifentanil 2 ng/ml or fentanyl 2 µg/kg</small></div>
 <p class="pump-read" id="pRead" aria-live="off"></p>
@@ -172,6 +175,7 @@ function pumpUI(){pumpBox.hidden=!PUMP.on;workspace.dataset.pump=PUMP.on?'on':'o
  const started=PUMP.mg>0;
  if(!pumpQuizLocked())for(const id of pumpSetupIds)$(id).disabled=started;
  $('pPt').title=started?'Reset the pump to change the patient or model':'';
+ const ageNote=$('pAgeNote');if(ageNote){const older=PUMP.pt.age>45;ageNote.hidden=!older;if(older)ageNote.textContent=`Age ${PUMP.pt.age} EEG phenotype: weaker, slower alpha & greater depth sensitivity`;}
  $('pOpioid').setAttribute('aria-pressed',String(!!PUMP.opioid));$('pTgt').value=PUMP.target;$('pTgtV').textContent=pf(PUMP.target);
  $('pSevo').value=PUMP.sevoEt;$('pSevoV').textContent=pf(PUMP.sevoEt);$('pMac').textContent=PUMP.sevoEt?`≈ ${(pumpSevoMac()).toFixed(2)} MAC`:'';
  if(PUMP.sevoEt||PUMP.remi)$('pMore').open=true; // a case or the timeline set them: show them
@@ -206,7 +210,7 @@ function pumpChart(){const cv=$('pChart'),w=cv.clientWidth,h=cv.clientHeight;if(
 // start: the drug-mix mode with every level at zero, the pump in charge of the mix
 function pumpStart(){stopStory();Object.assign(PUMP,{on:true,target:0,sevoEt:0,remi:0,opioid:PUMP_OPIOID,next:null,s:[0,0,0,0],r:0,kind:'off',acc:0,mg:0,hist:[],k:kdxLine(),x:kdxLine()});pumpModes();
  showMode('mix');drug='mix';Object.assign(mix,MIX0);depth=mix;applyTarget();pumpApply();pumpUI();if(paused)$('pause').click();}
-function pumpOff(){if(!PUMP.on)return;PUMP.on=false;pumpUI();}
+function pumpOff(){if(!PUMP.on)return;PUMP.on=false;pumpSyncAge();pumpUI();}
 // fields: target, sevoEt, remi, mode, model; ketInf (mg/kg/h), ketBolus (mg/kg over 30 s), dexInf (µg/kg/h), dexLoad (µg/kg over 10 min)
 function pumpSet(o){if(!PUMP.on)pumpStart();for(const k of ['target','sevoEt','remi','mode','model','opioid'])if(o[k]!=null)PUMP[k]=o[k];
  if(o.model)pumpModes();if(o.target!=null){PUMP.acc=0;PUMP.next=null;} // a new target takes effect at once, as on a pump, and replaces any timed one
@@ -217,7 +221,8 @@ pumpBox.querySelector('#pModeSeg').addEventListener('click',e=>{if(pumpQuizLocke
 $('pModel').onchange=e=>{if(pumpQuizLocked())return;PUMP.model=e.target.value;pumpModes();pumpUI();};
 const ptIn=()=>{const n=(id,lo,hi,d)=>{const v=+$(id).value;return v>=lo&&v<=hi?v:d;};
  PUMP.pt={sex:$('pSex').value,age:n('pAge',18,90,PUMP.pt.age),height:n('pHt',140,210,PUMP.pt.height),weight:n('pWt',40,160,PUMP.pt.weight)};pumpModes();};
-for(const id of pumpPatientIds)$(id).addEventListener('change',()=>{if(pumpQuizLocked())return;ptIn();pumpUI();});
+for(const id of pumpPatientIds)$(id).addEventListener('change',()=>{if(pumpQuizLocked())return;ptIn();pumpApply();applyTarget();pumpUI();});
+$('pAge').addEventListener('input',()=>{if(pumpQuizLocked())return;const v=+$('pAge').value;if(v>=18&&v<=90){PUMP.pt.age=v;pumpModes();pumpApply();applyTarget();const ageNote=$('pAgeNote');if(ageNote){ageNote.hidden=v<=45;if(v>45)ageNote.textContent=`Age ${v} EEG phenotype: weaker, slower alpha & greater depth sensitivity`;}}});
 $('pReset').onclick=()=>{if(pumpQuizLocked())return;if(PUMP.next?.ev==='bsBolus'&&PUMP.next.mode)PUMP.mode=PUMP.next.mode;pumpStart();if(typeof clearCaseMods==='function')clearCaseMods();$('storyCap').textContent='';if(typeof caseUrl==='function')caseUrl(null);}; // Reset ends a case: no caption, no ?case=
 // a manual change ends any case or demo and clears its caption, so an old Induce or Emerge caption never sits beside a new
 // target (owner, 25 Nov 2026: "Emergence: drug targets are zero" stayed up at a 6.3 µg/ml target)

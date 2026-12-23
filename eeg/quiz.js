@@ -279,6 +279,7 @@ function qzLocks(){const ask=qzAsking(),cp=qzAtCp(),run=qzRunning();
  const tl=run||cp;
  // Keep the readouts and the disclosure available on reveal, and preserve the model/patient lock after delivery.
  pumpBox.querySelectorAll('button, input, select').forEach(el=>qzLock(el,tl,scripted,PUMP.mg>0&&pumpSetupIds.includes(el.id)));
+ document.querySelectorAll('#wsStates button, #clinicalStates button').forEach(el=>qzLock(el,tl,scripted));
  const exOpts=$('exampleOptions');if(exOpts)exOpts.querySelectorAll('input, button, select').forEach(el=>qzLock(el,tl,scripted,el.id==='stimBtn'&&TL.busy));
  qzLock($('examplePlay'),tl,scripted,TL.busy);
  const wsEv=$('wsEvents');

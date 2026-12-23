@@ -35,15 +35,84 @@ function learningObservation(text){
  const key=story?.lesson||learningFocus;
  return key&&EEG_LESSONS[key]?text+'\n\n'+EEG_LESSONS[key].label+': '+EEG_LESSONS[key].note:text;
 }
+const CLINICAL_STATES=[
+ {key:'n2oTrans',id:'stateN2o',label:'N₂O transition',short:'N₂O transition',hint:'Transient slow-delta surge (reduced fast), then beta/gamma'},
+ {key:'ecg',id:'stateEcg',label:'ECG bleed-through',short:'ECG bleed-through',hint:'Periodic QRS spikes on raw EEG'}
+];
+function syncClinicalStates(){
+ const active=CLINICAL_STATES.filter(s=>mods[s.key]).map(s=>s.short);
+ document.querySelectorAll('[data-clinical-state]').forEach(b=>b.setAttribute('aria-pressed',String(!!mods[b.dataset.clinicalState])));
+ const badge=$('clinicalStateBadge');if(badge)badge.textContent=active.join(' · ');
+ const wsBadge=$('wsStatesBadge');if(wsBadge)wsBadge.textContent=active.join(' · ');
+}
+function toggleClinicalState(key){
+ if(typeof qzRunning==='function'&&qzRunning())return;
+ mods[key]=!mods[key];
+ if(story&&!story.case){stopStory();learningFocus=null;$('storyCap').textContent='';}
+ applyTarget();
+ syncClinicalStates();
+ if(typeof syncLearning==='function')syncLearning();
+ dirty=true;
+}
+function fmtQuizSec(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function syncQuizRawPreview(q){
+ const dsa=$('cQuiz'),eeg=$('cQuizEeg');
+ if(!q||!q.cols||!q.cols.raw||!dsa||!eeg||dsa.closest('#wsStubs'))return;
+ const secs=q.cols.seconds||q.cols.length||150,winSecs=8;
+ const start=Math.max(0,Math.min(secs-winSecs,q.winStart??(secs-winSecs)));
+ q.winStart=start;
+ // Redraw DSA strip with a translucent bracket marking the synchronized 8-s raw-EEG window.
+ drawStrip(dsa,q.cols);
+ {const ctx=dsa.getContext('2d'),w=dsa._w||dsa.clientWidth||300,h=dsa._h||200,g={x:28,y:6,w:w-34,h:h-12};
+  const bx=g.x+(start/secs)*g.w,bw=Math.max(6,(winSecs/secs)*g.w);
+  ctx.save();ctx.fillStyle='rgba(126,224,161,0.18)';ctx.fillRect(bx,g.y,bw,g.h);
+  ctx.strokeStyle='rgba(126,224,161,0.9)';ctx.lineWidth=1.5;ctx.strokeRect(bx+.5,g.y+.5,bw-1,g.h-1);ctx.restore();}
+ // Draw the synchronized 8-s raw EEG strip from the exact same simulation run.
+ const raw=q.cols.raw,N=winSecs*FS,off=raw.length>N?Math.min(raw.length-N,Math.round(start*FS)):0;
+ const {ctx,w,h}=fit(eeg,96);
+ ctx.fillStyle=SCR.bg;ctx.fillRect(0,0,w,h);
+ const g={x:28,y:6,w:w-34,h:h-12},scale=100,sc=(g.h/2)/scale;
+ ctx.strokeStyle=SCR.grid;ctx.lineWidth=1;
+ for(let k=0;k<=winSecs;k++){const x=Math.round(g.x+g.w*k/winSecs)+.5;ctx.beginPath();ctx.moveTo(x,g.y);ctx.lineTo(x,g.y+g.h);ctx.stroke();}
+ for(const f of [-0.5,0,0.5]){const y=Math.round(g.y+g.h/2+f*g.h)+.5;ctx.beginPath();ctx.moveTo(g.x,y);ctx.lineTo(g.x+g.w,y);ctx.stroke();}
+ ctx.save();ctx.beginPath();ctx.rect(g.x,g.y,g.w,g.h);ctx.clip();
+ ctx.strokeStyle='#7ee0a1';ctx.lineWidth=1.25;ctx.beginPath();
+ const n=Math.min(N,raw.length-off);
+ for(let i=0;i<n;i++){const x=g.x+(i/(Math.max(1,n-1)))*g.w,y=g.y+g.h/2-raw[off+i]*sc;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}
+ ctx.stroke();ctx.restore();
+ ctx.fillStyle=SCR.mute;ctx.font='600 10px "JetBrains Mono", monospace';ctx.textAlign='right';
+ ctx.fillText('+100',g.x-3,g.y+9);ctx.fillText('0',g.x-3,g.y+g.h/2+3);ctx.fillText('−100',g.x-3,g.y+g.h);
+ ctx.textAlign='center';ctx.fillStyle='rgba(5,8,15,.82)';ctx.fillRect(g.x+g.w/winSecs/2-12,g.y+g.h-13,24,12);
+ ctx.fillStyle=SCR.mute;ctx.fillText('1 s',g.x+g.w/winSecs/2,g.y+g.h-3);
+ const rng=$('quizRawRange');if(rng)rng.textContent=`${fmtQuizSec(start)}–${fmtQuizSec(start+winSecs)} · ±100 µV`;
+}
+function initQuizRawPreview(){
+ const dsa=$('cQuiz');if(!dsa||dsa.closest('#wsStubs')||$('cQuizEeg'))return;
+ const scr=dsa.closest('.screen');if(!scr)return;
+ const wrap=document.createElement('div');wrap.id='quizRawWrap';wrap.className='quiz-raw-wrap';
+ wrap.innerHTML='<div class="lbl"><span>Raw EEG · 8 s</span><span id="quizRawRange" style="text-transform:none">2:22–2:30 · ±100 µV</span></div><canvas id="cQuizEeg" height="96" aria-label="Synchronized 8-second raw EEG preview matching the highlighted window on the quiz DSA strip"></canvas>';
+ scr.append(wrap);
+ dsa.classList.add('quiz-dsa-pick');dsa.tabIndex=0;dsa.title='Click or press arrow keys to move the 8-second raw EEG preview window';
+ const pickAt=clientX=>{if(!qa||!qa.cols)return;const r=dsa.getBoundingClientRect(),gx=28,gw=Math.max(1,r.width-34);
+  const frac=Math.max(0,Math.min(1,(clientX-r.left-gx)/gw)),secs=qa.cols.seconds||qa.cols.length||150;
+  qa.winStart=Math.round(Math.max(0,Math.min(secs-8,frac*secs-4)));syncQuizRawPreview(qa);};
+ dsa.addEventListener('pointerdown',e=>pickAt(e.clientX));
+ dsa.addEventListener('keydown',e=>{if(!qa||!qa.cols)return;const secs=qa.cols.seconds||qa.cols.length||150;
+  if(e.key==='ArrowLeft'){e.preventDefault();qa.winStart=Math.max(0,(qa.winStart??secs-8)-8);syncQuizRawPreview(qa);}
+  else if(e.key==='ArrowRight'){e.preventDefault();qa.winStart=Math.min(secs-8,(qa.winStart??secs-8)+8);syncQuizRawPreview(qa);}});
+ if(typeof qa!=='undefined'&&qa)syncQuizRawPreview(qa);
+}
 function syncLearning(){
  const box=$('mixComparison');if(!box)return;
  const c=MIX_LESSONS[selectedMix];$('mixTeaching').hidden=mode!=='mix';$('mixObservation').hidden=mode!=='mix';
  if(box.dataset.family!==selectedMix){box.innerHTML=c.variants.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('');box.dataset.family=selectedMix;$('mixTeachingText').textContent=c.note;$('mixSource').innerHTML=learningSource(c.source);}
  box.value=selectedMixVariant;$('mixDose').textContent=c.variants[selectedMixVariant][2];
  const quizHidden=typeof qz!=='undefined'&&qz.on&&!!qz.case&&workspace.dataset.quiz==='on';
- const active=quizHidden?[]:[mods.elderly&&'Older patient',mods.emg&&'EMG',mods.diathermy&&'Diathermy',mods.asym&&(mods.asym==='L'?'Left slowing':'Right slowing'),eng.stT>0&&'Stimulus'].filter(Boolean);
+ const active=quizHidden?[]:[mods.elderly&&'Older patient',!mods.elderly&&Number.isFinite(mods.age)&&mods.age>45&&`Age ${mods.age}`,mods.emg&&'EMG',mods.diathermy&&'Diathermy',mods.n2oTrans&&'N₂O transition',mods.ecg&&'ECG bleed-through',mods.asym&&(mods.asym==='L'?'Left slowing':'Right slowing'),eng.stT>0&&'Stimulus'].filter(Boolean);
  $('liveAdjustmentState').textContent=active.join(' · ');
  if(quizHidden&&$('examplePicker')?.open)$('examplePicker').open=false;
+ if(quizHidden&&$('clinicalStates')?.open)$('clinicalStates').open=false;
+ syncClinicalStates();
  const key=story?.lesson||learningFocus;
  const source=$('exampleSource');source.hidden=!key||quizHidden;
  if(key&&source.dataset.key!==key){source.dataset.key=key;source.innerHTML=learningSource(EEG_LESSONS[key].source);}
@@ -79,7 +148,13 @@ function initLearning(){
  $('examplePicker').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();$('examplePicker').open=false;$('examplePicker').querySelector('summary').focus();}});
  for(const [id,event] of [['agentChoice','change'],['depth','input'],['induceBtn','click'],['wakeBtn','click'],['storyBtn','click']])$(id).addEventListener(event,()=>{learningFocus=null;describe();});
  const source=document.createElement('p');source.id='exampleSource';source.hidden=true;$('rText').after(source);
- const teaching=document.createElement('section');teaching.id='mixTeaching';teaching.className='learning-section';teaching.hidden=true;teaching.innerHTML='<label for="mixComparison">Compare drug effects</label><select id="mixComparison" aria-describedby="mixDose"></select><p id="mixDose" class="dose-caption"></p>';examples.after(teaching);
+ const states=document.createElement('details');states.id='clinicalStates';states.className='learning-section clinical-states';
+ states.innerHTML='<summary><span>Clinical states &amp; artefacts</span><span id="clinicalStateBadge" class="state-badge"></span></summary><div class="state-list" role="group" aria-label="Clinical states and artefacts">'+CLINICAL_STATES.map(s=>`<button type="button" id="${s.id}" data-clinical-state="${s.key}" aria-pressed="false"><b>${s.label}</b><small>${s.hint}</small></button>`).join('')+'</div>';
+ examples.after(states);
+ states.querySelectorAll('[data-clinical-state]').forEach(b=>b.addEventListener('click',()=>toggleClinicalState(b.dataset.clinicalState)));
+ const teaching=document.createElement('section');teaching.id='mixTeaching';teaching.className='learning-section';teaching.hidden=true;teaching.innerHTML='<label for="mixComparison">Compare drug effects</label><select id="mixComparison" aria-describedby="mixDose"></select><p id="mixDose" class="dose-caption"></p>';states.after(teaching);
  const mixNote=document.createElement('div');mixNote.id='mixObservation';mixNote.innerHTML='<p id="mixTeachingText"></p><p id="mixSource"></p><p class="model-note">Illustrative effects; targets are not patient-specific dosing predictions. Allow time for the effect to settle.</p>';source.after(mixNote);
- $('mixComparison').onchange=e=>{selectMix(selectedMix,+e.target.value);if(paused)$('pause').click();};syncLearning();
+ $('mixComparison').onchange=e=>{selectMix(selectedMix,+e.target.value);if(paused)$('pause').click();};
+ initQuizRawPreview();
+ syncLearning();
 }
