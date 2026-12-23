@@ -1,4 +1,4 @@
-// Age-coupled TCI phenotype, N2O/hypothermia/ECG states, and Name that DSA synchronized raw-EEG preview.
+// Age-coupled TCI phenotype, N2O/ECG states, and Name that DSA synchronized raw-EEG preview.
 // Run with a static server in the repo root: PORT=8080 node eeg/test/age-states-quiz.e2e.mjs
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_PATH || '/opt/node22/lib/node_modules/playwright/index.mjs');
@@ -55,10 +55,10 @@ try {
   await frame(page);
   assert.equal(await page.evaluate(() => mods.age), null, 'leaving TCI pump clears coupled mods.age');
 
-  // 2. Selectable teaching states: N2O transition, Hypothermia, ECG bleed-through
+  // 2. Selectable teaching states: N2O transition, ECG bleed-through
   assert.equal(await page.locator('#clinicalStates').evaluate(el => el.open), false, 'clinical states collapsed by default');
   await page.click('#clinicalStates summary');
-  for (const id of ['stateN2o', 'stateHypo', 'stateEcg']) {
+  for (const id of ['stateN2o', 'stateEcg']) {
     const bb = await page.locator('#' + id).boundingBox();
     assert.ok(bb && bb.height >= 44, `${id} has >= 44px touch target`);
   }
@@ -95,33 +95,6 @@ try {
   assert.ok(n2oRes.p2Slow < n2oRes.p1Slow - 2, `N2O phase 2 dissipates slow-delta (${n2oRes.p1Slow.toFixed(1)} -> ${n2oRes.p2Slow.toFixed(1)})`);
   assert.ok(n2oRes.p2Hi > baseGA.hi + 4, `N2O phase 2 increases beta/gamma after slow-delta dissipates (${baseGA.hi.toFixed(1)} -> ${n2oRes.p2Hi.toFixed(1)})`);
   await page.click('#stateN2o');
-
-  // Hypothermia
-  await page.evaluate(() => { snapAll(); tlRun(30); });
-  await page.click('#stateHypo');
-  assert.equal(await page.getAttribute('#stateHypo', 'aria-pressed'), 'true');
-  const hypoDesc = await page.textContent('#rText');
-  assert.match(hypoDesc, /Hypothermia/);
-  assert.match(hypoDesc, /exaggerated deep-hypothermia teaching pattern/i, 'Hypothermia observation labels exaggerated teaching pattern');
-  assert.match(hypoDesc, /1\.12 units\/°C.*Mathew 2001/i, 'Hypothermia observation cites Mathew 2001 strictly for 1.12/°C BIS association');
-  assert.match(hypoDesc, /Stecker 2001/i, 'Hypothermia observation cites Stecker 2001 for deep-hypothermia burst suppression');
-  const hypoRes = await page.evaluate(() => {
-    tlRun(150);
-    const c = HIST.slice(-25);
-    return { bis: c.reduce((a, x) => a + x.bis, 0) / c.length, sr: c.reduce((a, x) => a + x.bsr, 0) / c.length };
-  });
-  assert.ok(hypoRes.bis < baseGA.bis - 6, `Hypothermia lowers BIS (${baseGA.bis.toFixed(1)} -> ${hypoRes.bis.toFixed(1)})`);
-  assert.ok(hypoRes.sr > baseGA.sr + 3, `Hypothermia increases SR (${baseGA.sr.toFixed(1)} -> ${hypoRes.sr.toFixed(1)})`);
-
-  // Hypothermia at maximum propofol depth must preserve established isoelectric suppression (not lower bs to 0.88)
-  const isoHypoRes = await page.evaluate(() => {
-    depth = 1; $('depth').value = 100; applyTarget(); snapAll(); tlRun(120);
-    return { tgtBs: target('propofol', 1, mods).bs, engBs: eng.p.bs, sr: HIST.at(-1).bsr };
-  });
-  assert.ok(isoHypoRes.tgtBs >= 0.99, `Hypothermia preserves max-depth suppression target (got ${isoHypoRes.tgtBs})`);
-  assert.ok(isoHypoRes.engBs > 0.97, `Hypothermia keeps engine above 0.97 isoelectric threshold (got ${isoHypoRes.engBs})`);
-  assert.ok(isoHypoRes.sr >= 99, `Hypothermia preserves isoelectric SR at max propofol depth (got ${isoHypoRes.sr}%)`);
-  await page.click('#stateHypo');
 
   // ECG bleed-through
   await page.evaluate(() => { depth = 0.96; $('depth').value = 96; applyTarget(); snapAll(); tlRun(45); });
@@ -200,38 +173,6 @@ try {
   assert.ok(n2oStrip.surgeHi < n2oStrip.baseHi - 1.5, `N2O strip phase 1 reduces beta/gamma during slow-delta surge (${n2oStrip.baseHi.toFixed(1)} -> ${n2oStrip.surgeHi.toFixed(1)} dB)`);
   assert.ok(n2oStrip.postSlow < n2oStrip.surgeSlow - 2.5, `N2O strip phase 2 shows slow-delta dissipation (${n2oStrip.surgeSlow.toFixed(1)} -> ${n2oStrip.postSlow.toFixed(1)} dB)`);
   assert.ok(n2oStrip.postHi > n2oStrip.baseHi + 4, `N2O strip phase 2 shows elevated beta/gamma after slow-delta dissipates (${n2oStrip.baseHi.toFixed(1)} -> ${n2oStrip.postHi.toFixed(1)} dB)`);
-
-  // Verify Name that DSA Hypothermia teaching strip starts normothermic and progressively cools into slowing + emerging suppression
-  const hypoStrip = await page.evaluate(() => {
-    const entry = LIB.find(x => x.id === 'hypo');
-    const cols = simStrip(entry.drug, entry.d, entry.m, 150, 'full', entry.events);
-    const meanSef = (a, b) => { const v = cols.slice(a, b).map(c => c.sef).filter(x => x != null); return v.reduce((p, q) => p + q, 0) / v.length; };
-    const supCount = (a, b) => cols.slice(a, b).filter(c => c.sef == null).length;
-    const peak = (a, b, lo, hi) => {
-      const sl = cols.slice(a, b);
-      const P = Array.from({ length: 60 }, (_, k) => sl.reduce((acc, c) => acc + 10 ** (c.db[k] / 10), 0) / sl.length);
-      const Q = P.map((_, k) => k * 0.5 * (P[Math.max(0, k - 1)] + P[k] + P[Math.min(59, k + 1)]));
-      let best = null; for (let k = Math.round(lo / 0.5); k <= Math.round(hi / 0.5); k++) if (Q[k] > Q[k - 1] && Q[k] >= Q[k + 1] && (best == null || Q[k] > Q[best])) best = k;
-      return best != null ? best * 0.5 : NaN;
-    };
-    return {
-      txt: entry.txt,
-      hasEvents: Array.isArray(entry.events) && entry.events.length > 0,
-      startsNormothermic: !entry.m?.hypothermia,
-      earlySef: meanSef(0, 18), lateSef: meanSef(105, 148),
-      earlyPeak: peak(0, 18, 6, 13), latePeak: peak(105, 148, 6, 13),
-      earlySup: supCount(0, 18), lateSup: supCount(90, 148)
-    };
-  });
-  assert.match(hypoStrip.txt, /exaggerated deep-hypothermia teaching pattern/i, 'Hypothermia strip labels exaggerated teaching pattern');
-  assert.match(hypoStrip.txt, /1\.12 units\/°C.*Mathew 2001/i, 'Hypothermia strip cites Mathew 2001 strictly for 1.12/°C BIS association');
-  assert.match(hypoStrip.txt, /Stecker 2001/i, 'Hypothermia strip cites Stecker 2001 for deep-hypothermia burst suppression');
-  assert.equal(hypoStrip.startsNormothermic, true, 'Hypothermia strip starts at normothermic baseline');
-  assert.equal(hypoStrip.hasEvents, true, 'Hypothermia strip uses timed cooling event');
-  assert.equal(hypoStrip.earlySup, 0, 'Hypothermia strip has no suppression during normothermic baseline');
-  assert.ok(hypoStrip.lateSef < hypoStrip.earlySef - 1.0, `Hypothermia strip progressively lowers SEF95 (${hypoStrip.earlySef.toFixed(1)} -> ${hypoStrip.lateSef.toFixed(1)} Hz)`);
-  assert.ok(hypoStrip.latePeak < hypoStrip.earlyPeak - 0.5, `Hypothermia strip shifts alpha peak downward (${hypoStrip.earlyPeak.toFixed(1)} -> ${hypoStrip.latePeak.toFixed(1)} Hz)`);
-  assert.ok(hypoStrip.lateSup >= 2, `Hypothermia strip develops emerging burst-suppression gaps (${hypoStrip.lateSup} suppressed s)`);
   await page.close();
 
   // 4. Workshop page: age coupling + collapsible states + quiz locking + responsive overflow check
@@ -312,7 +253,7 @@ try {
   await qp.close();
 
   assert.deepEqual(errors, [], 'no page errors');
-  console.log('PASS age-phenotype, clinical states (N2O/hypothermia/ECG), and Name that DSA raw-EEG preview');
+  console.log('PASS age-phenotype, clinical states (N2O/ECG), and Name that DSA raw-EEG preview');
 } finally {
   await browser.close();
 }

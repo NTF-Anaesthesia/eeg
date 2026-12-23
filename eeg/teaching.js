@@ -37,7 +37,6 @@ function learningObservation(text){
 }
 const CLINICAL_STATES=[
  {key:'n2oTrans',id:'stateN2o',label:'N₂O transition',short:'N₂O transition',hint:'Transient slow-delta surge (reduced fast), then beta/gamma'},
- {key:'hypothermia',id:'stateHypo',label:'Hypothermia',short:'Hypothermia',hint:'Deep-hypothermia teaching pattern (exaggerated slowing & suppression)'},
  {key:'ecg',id:'stateEcg',label:'ECG bleed-through',short:'ECG bleed-through',hint:'Periodic QRS spikes on raw EEG'}
 ];
 function syncClinicalStates(){
@@ -109,7 +108,7 @@ function syncLearning(){
  if(box.dataset.family!==selectedMix){box.innerHTML=c.variants.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('');box.dataset.family=selectedMix;$('mixTeachingText').textContent=c.note;$('mixSource').innerHTML=learningSource(c.source);}
  box.value=selectedMixVariant;$('mixDose').textContent=c.variants[selectedMixVariant][2];
  const quizHidden=typeof qz!=='undefined'&&qz.on&&!!qz.case&&workspace.dataset.quiz==='on';
- const active=quizHidden?[]:[mods.elderly&&'Older patient',!mods.elderly&&Number.isFinite(mods.age)&&mods.age>45&&`Age ${mods.age}`,mods.emg&&'EMG',mods.diathermy&&'Diathermy',mods.n2oTrans&&'N₂O transition',mods.hypothermia&&'Hypothermia',mods.ecg&&'ECG bleed-through',mods.asym&&(mods.asym==='L'?'Left slowing':'Right slowing'),eng.stT>0&&'Stimulus'].filter(Boolean);
+ const active=quizHidden?[]:[mods.elderly&&'Older patient',!mods.elderly&&Number.isFinite(mods.age)&&mods.age>45&&`Age ${mods.age}`,mods.emg&&'EMG',mods.diathermy&&'Diathermy',mods.n2oTrans&&'N₂O transition',mods.ecg&&'ECG bleed-through',mods.asym&&(mods.asym==='L'?'Left slowing':'Right slowing'),eng.stT>0&&'Stimulus'].filter(Boolean);
  $('liveAdjustmentState').textContent=active.join(' · ');
  if(quizHidden&&$('examplePicker')?.open)$('examplePicker').open=false;
  if(quizHidden&&$('clinicalStates')?.open)$('clinicalStates').open=false;

@@ -31,22 +31,6 @@ Part of the BIS to DSA / processed EEG notes. Index: [../NOTES.md](../NOTES.md).
     until toggled off (toggling off fades smoothly back to baseline without replaying the slow-delta surge); the
     2½-minute Pattern Library and Name that DSA strip shows baseline sevoflurane (`0–20 s`) → transient slow-delta surge
     with reduced fast power → slow-delta dissipation with elevated beta/gamma (`at: 20 s` on).
-  - **Hypothermia** (`mods.hypothermia`; **exaggerated deep-hypothermia teaching pattern**): clinically, mild
-    hypothermia (~33.5 °C) produces minimal EEG change (Kochs, *J Neurosurg Anesthesiol* 1995;7(3):222-228,
-    PMID 7549376, DOI 10.1097/00008506-199507000-00022), and Mathew et al. (*J Clin Anesth* 2001;13(4):301-305,
-    PMID 11435056, DOI 10.1016/s0952-8180(01)00275-6) report an independent BIS–temperature association of −1.12 BIS
-    units per °C drop during cardiopulmonary bypass under constant fentanyl/midazolam (i.e. only ~6 BIS points for
-    5–6 °C of moderate cooling; the PubMed abstract does not report EEG slowing or burst suppression). Progressive EEG
-    slowing and burst suppression occur with **deep** hypothermia (Stecker et al., *Ann Thorac Surg* 2001;71(1):14-21,
-    PMID 11216734, DOI 10.1016/s0003-4975(00)01592-7: periodic complexes at mean 29.6 °C, burst suppression at mean
-    24.4 °C, electrocerebral silence at mean 17.8 °C; Westover et al., *Clin Neurophysiol* 2015;126(10):1901-1914,
-    PMID 25649968, PMC4504839, DOI 10.1016/j.clinph.2014.12.022). To keep slowing and suppression visually legible on
-    the teaching DSA, this toggle compresses cooling (τ = 45 s) and intentionally exaggerates the deep-hypothermia
-    effect at routine GA depths (~−16 to −19 BIS pts and ~23–26% SR at propofol depth 0.57, without lowering existing
-    isoelectric suppression at max depth 1.0); burst-suppression emergence is gated above light sedation (`dh > 0.32`)
-    so light sedation (`d = 0.30`) shows slowing (~−14 BIS pts, SR 0%) rather than abrupt burst suppression. The
-    2½-minute Pattern Library and Name that DSA strip starts at normothermic propofol baseline (`0–20 s`) and
-    progressively cools (`at: 20 s` on, τ = 45 s).
   - **ECG bleed-through** (`mods.ecg`; Myles & Cairo, *Anesth Analg* 2004;98(3):706-707, PMID 14980924, DOI 10.1213/01.ane.0000099360.49186.6b; Dahaba, *Anesth Analg* 2005;101(3):765-773, PMID 16115989, DOI 10.1213/01.ane.0000167269.62966.af): periodic cardiac-rate QRS complexes (~72 bpm, ~58 µV,
     synchronized across hemispheres) on the raw EEG without tripping gross artefact rejection (SQI stays high), which can
     falsely lower SR during suppression (and slightly raise model BIS in non-suppressed states).

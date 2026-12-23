@@ -243,18 +243,11 @@ chk('Stimulus at 0.57, delta arousal', 'BIS change (falls)', sd.bis - q57.bis, -
   chk('TCI age 80 vs 40 (Ce 4.5)', 'SR increase (%)', m80hi.sr - m40hi.sr, 20, 95);
   chk('TCI age 80 vs 40 (Ce 4.5)', 'BIS falls deeper', m80hi.bis - m40hi.bis, -40, -8); }
 
-// Selectable clinical states: N2O transition, Hypothermia, ECG bleed-through
+// Selectable clinical states: N2O transition, ECG bleed-through
 { const bandOf = (cols, lo, hi) => {
     const meanP = Array.from({ length: 60 }, (_, k) => cols.reduce((a, c) => a + 10 ** (c.db[k] / 10), 0) / cols.length);
     let s = 0; for (let k = Math.round(lo / 0.5); k <= Math.round(hi / 0.5); k++) s += meanP[k]; return 10 * Math.log10(s);
   };
-  const peakOf = (cols, lo, hi) => {
-    const P = Array.from({ length: 60 }, (_, k) => cols.reduce((a, c) => a + 10 ** (c.db[k] / 10), 0) / cols.length);
-    const Q = P.map((_, k) => k * 0.5 * (P[Math.max(0, k - 1)] + P[k] + P[Math.min(59, k + 1)]));
-    let b = null; for (let k = Math.round(lo / 0.5); k <= Math.round(hi / 0.5); k++) if (Q[k] > Q[k - 1] && Q[k] >= Q[k + 1] && (b == null || Q[k] > Q[b])) b = k;
-    if (b == null) return NaN; const [l, c, r] = [Q[b - 1], Q[b], Q[b + 1]]; return (b + 0.5 * (l - r) / (l - 2 * c + r)) * 0.5;
-  };
-  const meanOf = (cols, fn) => { const v = cols.map(fn).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
   // N2O transition (Pavone 2016, PMID 26118489):
   // baseline (0-20 s) -> Phase 1 transient slow-delta surge with REDUCED alpha & beta/gamma (20-62 s)
   // -> Phase 2 slow-delta dissipation with INCREASED beta/gamma (115-148 s) -> clean recovery on toggle off (no surge replay)
@@ -280,36 +273,6 @@ chk('Stimulus at 0.57, delta arousal', 'BIS change (falls)', sd.bis - q57.bis, -
     chk('N2O off fade vs phase 1', 'no slow-delta surge replay on off', bandOf(offFadeC, 0.5, 4) - bandOf(surgeC, 0.5, 4), -12, -2);
     chk('N2O recovery vs base', 'slow-delta 0.5-4 Hz dB diff', bandOf(recC, 0.5, 4) - bandOf(baseC, 0.5, 4), -2, 2);
     chk('N2O recovery vs base', 'beta/gamma 20-29.5 Hz dB diff', bandOf(recC, 20, 29.5) - bandOf(baseC, 20, 29.5), -2, 2);
-  }
-  const hypo = run('propofol', 0.57, { hypothermia: true }, 120, null, 4);
-  chk('Hypothermia vs propofol 0.57', 'BIS drop', hypo.bis - p57.bis, -30, -8);
-  chk('Hypothermia vs propofol 0.57', 'SEF95 drop Hz', hypo.sef - p57.sef, -8, -1.5);
-  chk('Hypothermia vs propofol 0.57', 'alpha peak shift Hz', hypo.peak(6, 13) - p57.peak(6, 13), -3.5, -1);
-  chk('Hypothermia vs propofol 0.57', 'SR rises (%)', hypo.sr - p57.sr, 5, 70);
-  // Light sedation (propofol 0.30): hypothermia slows without jumping abruptly into burst suppression
-  const p30 = run('propofol', 0.30, {}, 120, null, 2), hypo30 = run('propofol', 0.30, { hypothermia: true }, 120, null, 2);
-  chk('Hypothermia at propofol 0.30', 'BIS drops moderately', hypo30.bis - p30.bis, -22, -4);
-  chk('Hypothermia at propofol 0.30', 'SR stays near zero (%)', hypo30.sr, 0, 1);
-  // Hypothermia teaching strip: normothermic baseline (0-20 s) -> progressive cooling (20-150 s)
-  { const earlyC = [], lateC = [];
-    for (let r = 0; r < 4; r++) {
-      seed = BASE + 7919 * r; const S = load(); S.eng.setTarget('propofol', 0.57, S.mods); S.eng.snap();
-      S.step(20 * FS_); earlyC.push(...S.COLS.slice(2, 20));
-      S.mods.hypothermia = true; S.step(130 * FS_);
-      lateC.push(...S.COLS.slice(115, 148));
-    }
-    chk('Hypothermia strip (early normothermic)', 'SR (%)', meanOf(earlyC, c => c.bsr), 0, 1);
-    chk('Hypothermia strip (late vs early)', 'BIS drop', meanOf(lateC, c => c.bis) - meanOf(earlyC, c => c.bis), -30, -6);
-    chk('Hypothermia strip (late vs early)', 'SEF95 drop Hz', meanOf(lateC, c => c.sef) - meanOf(earlyC, c => c.sef), -8, -1.2);
-    chk('Hypothermia strip (late vs early)', 'alpha peak shift Hz', peakOf(lateC, 6, 13) - peakOf(earlyC, 6, 13), -3.5, -0.8);
-    chk('Hypothermia strip (late vs early)', 'SR rises (%)', meanOf(lateC, c => c.bsr) - meanOf(earlyC, c => c.bsr), 3, 60);
-  }
-  // Hypothermia must preserve established isoelectric suppression at maximum propofol depth
-  { const S = load();
-    chk('Hypothermia at propofol 1.0', 'target bs preserved (>= 0.99)', S.target('propofol', 1, { hypothermia: true }).bs, 0.99, 1);
-    const isoHypo = run('propofol', 1, { hypothermia: true }, 120);
-    chk('Hypothermia at propofol 1.0', 'SR stays isoelectric', isoHypo.sr, 99.5, 100);
-    chk('Hypothermia at propofol 1.0', 'message "Isoelectric EEG Detected"', isoHypo.msg && isoHypo.msg[1] === 'Isoelectric EEG Detected' ? 1 : 0, 1, 1);
   }
   const p95 = run('propofol', 0.95, {}, 120, null, 2), ecg95 = run('propofol', 0.95, { ecg: true }, 120, null, 2);
   chk('ECG bleed-through (prop 0.95)', 'SQI stays high', ecg95.sqi, 90, 100);
