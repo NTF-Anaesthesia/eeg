@@ -260,6 +260,11 @@ try {
       );
     }
     await page.evaluate(() => document.activeElement?.blur());
+    // Native <select> type-ahead on 'b' can match "Bilateral asymmetry..." and commit on blur; reset to clean workshop baseline
+    if (await page.locator('#caseChoice').inputValue()) {
+      await page.selectOption('#caseChoice', '');
+      await page.evaluate(() => { setSpeed(1); window.speedPicked = false; });
+    }
 
     // Default /workshop/ starts masked: B reveals BIS, B again masks BIS
     assert.equal(await page.evaluate(() => masked()), true, 'workshop: starts masked');

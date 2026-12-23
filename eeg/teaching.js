@@ -26,7 +26,7 @@ const EEG_LESSONS={
  beta:{label:'Beta arousal',source:'33461725',note:'Stimulation at a lighter hypnotic level can increase faster activity and EMG. Distinguish the cerebral response from muscle contamination.',steps:[{at:0,d:.42,mods:{},cap:'Lighter propofol baseline.'},{at:20,stim:'beta',cap:'Beta arousal: faster activity increases.'},{at:150,end:true,cap:'Compare the raw EEG, DSA and EMG.'}]},
  suppression:{label:'Burst suppression',source:'26275092',note:'Alternating bursts and low-amplitude intervals become intermittent broadband activity on the DSA. Inspect the raw EEG and suppression ratio; an average index can hide the pattern.',steps:[{at:0,d:.57,mods:{},cap:'Stable baseline.'},{at:20,d:.93,cap:'Increasing hypnotic effect: watch for bursts and suppressed intervals.'},{at:180,d:.57,cap:'Reduce the target and follow recovery.'},{at:420,end:true,cap:'Compare suppression with continuous slow-alpha activity.'}]},
  older:{label:'Older brain · low power',source:'26174300',elderly:true,note:'Older adults often have weaker, slower alpha and lower overall EEG power. A weak alpha band alone is not evidence of light anaesthesia. This example starts with an older-brain phenotype.',steps:[{at:0,d:.57,mods:{},cap:'Older-brain example: inspect low power and suppression susceptibility.'},{at:100,end:true,cap:'Compare with the standard baseline in Alpha dropout.'}]},
- emg:{label:'EMG artefact',source:'26275092',note:'Broadband fast contamination can increase the processed index without a change in hypnotic effect. Check the raw EEG and EMG indicator.',steps:[{at:0,d:.57,mods:{},cap:'Clean baseline.'},{at:20,mods:{emg:true},cap:'EMG contaminates the signal at unchanged hypnotic target.'},{at:90,mods:{},cap:'EMG clears.'},{at:140,end:true,cap:'Compare the signal before and after contamination.'}]},
+ emg:{label:'EMG artefact',source:'26174308',note:'Broadband fast contamination can increase the processed index without a change in hypnotic effect (Schuller et al. 2015). Check the raw EEG and EMG indicator.',steps:[{at:0,d:.57,mods:{},cap:'Clean baseline.'},{at:20,mods:{emg:true},cap:'EMG contaminates the signal at unchanged hypnotic target.'},{at:90,mods:{},cap:'EMG clears.'},{at:140,end:true,cap:'Compare the signal before and after contamination.'}]},
  diathermy:{label:'Diathermy artefact',source:'26275092',note:'Electrical interference can create misleading broadband DSA power. Check signal quality and the raw tracing before interpreting an index.',steps:[{at:0,d:.57,mods:{},cap:'Clean baseline.'},{at:20,mods:{diathermy:true},cap:'Diathermy interference.'},{at:80,mods:{},cap:'Interference clears.'},{at:130,end:true,cap:'Compare artefact with physiological EEG changes.'}]}
 };
 function learningSource(id){return `<a href="https://pubmed.ncbi.nlm.nih.gov/${id}/" target="_blank" rel="noopener">Clinical evidence →</a>`;}
@@ -39,14 +39,18 @@ function syncLearning(){
  const box=$('mixComparison');if(!box)return;
  const c=MIX_LESSONS[selectedMix];$('mixTeaching').hidden=mode!=='mix';$('mixObservation').hidden=mode!=='mix';
  if(box.dataset.family!==selectedMix){box.innerHTML=c.variants.map((v,i)=>`<option value="${i}">${v[0]}</option>`).join('');box.dataset.family=selectedMix;$('mixTeachingText').textContent=c.note;$('mixSource').innerHTML=learningSource(c.source);}
- box.value=selectedMixVariant;$('mixDose').textContent=c.variants[selectedMixVariant][2];const active=[mods.elderly&&'Older patient',mods.emg&&'EMG',mods.diathermy&&'Diathermy',mods.asym&&(mods.asym==='L'?'Left slowing':'Right slowing'),eng.stT>0&&'Stimulus'].filter(Boolean);
+ box.value=selectedMixVariant;$('mixDose').textContent=c.variants[selectedMixVariant][2];
+ const quizHidden=typeof qz!=='undefined'&&qz.on&&!!qz.case&&workspace.dataset.quiz==='on';
+ const active=quizHidden?[]:[mods.elderly&&'Older patient',mods.emg&&'EMG',mods.diathermy&&'Diathermy',mods.asym&&(mods.asym==='L'?'Left slowing':'Right slowing'),eng.stT>0&&'Stimulus'].filter(Boolean);
  $('liveAdjustmentState').textContent=active.join(' · ');
+ if(quizHidden&&$('examplePicker')?.open)$('examplePicker').open=false;
  const key=story?.lesson||learningFocus;
- const source=$('exampleSource');source.hidden=!key;
+ const source=$('exampleSource');source.hidden=!key||quizHidden;
  if(key&&source.dataset.key!==key){source.dataset.key=key;source.innerHTML=learningSource(EEG_LESSONS[key].source);}
  describe();
- $('stimBtn').disabled=TL.busy;
- $('examplePlay').disabled=TL.busy;
+ const qLock=typeof qzRunning==='function'&&qzRunning();
+ $('stimBtn').disabled=TL.busy||qLock;
+ $('examplePlay').disabled=TL.busy||qLock;
 }
 function startLearningExample(key){
  if(TL.busy)return;if(typeof qz!=='undefined'&&(qz.case||qz.open||qz.debrief)){qzReset(null);qzUI();}

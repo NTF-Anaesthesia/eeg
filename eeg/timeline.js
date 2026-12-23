@@ -20,9 +20,9 @@ function tlSetChan(s,m){eng=tlEng(s.eng,m);SIG=s.sig?s.sig.slice():[];EYE=s.eye?
  if(s.hist){HIST=s.hist.slice();}else{while(HIST.length&&HIST[HIST.length-1].n>s.lastN)HIST.pop();}
  COLS=HIST.slice(-COLMAX);}
 // the drug controls as they were
-function tlUi(){return {mode,drug,lastSingle,selectedMix,selectedMixVariant,learningFocus,exampleChoice:$('exampleChoice')?.value||'alpha',dv:$('depth').value,mix:Object.assign({},mix),mods:{elderly:mods.elderly,emg:mods.emg,diathermy:mods.diathermy,blink:mods.blink,warmer:mods.warmer,nmbMode:mods.nmbMode,caseLen:mods.caseLen,asym:mods.asym}};}
+function tlUi(){return {mode,drug,lastSingle,selectedMix,selectedMixVariant,learningFocus,exampleChoice:$('exampleChoice')?.value||'alpha',dv:$('depth').value,mix:Object.assign({},mix),mods:{elderly:mods.elderly,emg:mods.emg,diathermy:mods.diathermy,blink:mods.blink,warmer:mods.warmer,nmbMode:mods.nmbMode,caseLen:mods.caseLen,asym:mods.asym},caseOwned:typeof caseOwnedMods!=='undefined'?Object.assign({},caseOwnedMods):null};}
 function tlSetUi(u){learningFocus=u.learningFocus??null;const choice=u.exampleChoice||'alpha';$('exampleChoice').value=choice;$('exampleLabel').textContent=EEG_LESSONS[choice].label;document.querySelectorAll('[name=eegPattern]').forEach(el=>el.checked=el.value===choice);const m=u.mods;mods.elderly=!!m.elderly;$('mElder').checked=mods.elderly;for(const [k,id] of SMODS){mods[k]=!!m[k];$(id).checked=mods[k];}mods.warmer=!!m.warmer;
- if(m.caseLen)setCase(m.caseLen);if(m.asym!=null&&typeof setAsym==='function')setAsym(m.asym);setNmb(m.nmbMode||'auto');
+ if(m.caseLen)setCase(m.caseLen);if(m.asym!=null&&typeof setAsym==='function')setAsym(m.asym);setNmb(m.nmbMode||'auto');if(u.caseOwned&&typeof caseOwnedMods!=='undefined')Object.assign(caseOwnedMods,u.caseOwned);
  selectedMix=u.selectedMix||'tiva';selectedMixVariant=u.selectedMixVariant??MIX_LESSONS[selectedMix].initial;Object.assign(mix,u.mix);$('depth').value=u.dv;lastSingle=u.lastSingle;
  if(u.mode==='mix'){showMode('mix');drug='mix';depth=mix;syncMix();applyTarget();}else setDrug(u.drug);}
 function tlSnap(){const L=tlChan();swapCh();let Rr;try{Rr=tlChan();}finally{swapCh();}
@@ -33,7 +33,7 @@ function tlCaptureExact(){const L=tlChan(true);swapCh();let Rr;try{Rr=tlChan(tru
   story:story?Object.assign({},story):null,ui:tlUi(),pump:typeof pumpSave==='function'?pumpSave():null,
   pumpHist:typeof PUMP!=='undefined'?PUMP.hist.slice():[],events:TL.events.slice(),snaps:TL.snaps.slice()};}
 // with the TCI pump on, the mix changes every step: mark the pump's settings instead
-function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.emg,mods.diathermy,mods.blink,mods.nmbMode].join();}
+function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.emg,mods.diathermy,mods.blink,mods.nmbMode,mods.asym||''].join();}
 // called by app.js's frame loop after each step: save points, drug-change marks on the bar
 // wait until synchronous scripts (pump.js, ws-page.js) finish loading before taking the first snapshot
 function tlTick(){if(TL.busy||typeof document!=='undefined'&&document.readyState==='loading')return;if(TL.t0==null){TL.t0=simT;tlSnap();}
@@ -62,6 +62,7 @@ function tlAfter(){dirty=true;
  try{if(typeof PV!=='undefined'){PV.wv=null;PV.dirty=true;}}catch(e){}
  try{snapshotEx();}catch(e){}
  try{if(typeof pumpRead==='function')pumpRead();}catch(e){}
+ try{if(typeof wsEventsSync==='function')wsEventsSync();}catch(e){}
  if(typeof pumpUI==='function'&&typeof PUMP!=='undefined'&&PUMP.on)pumpUI();
  TL.key=tlKey();tlDraw();}
 function tlSyncPause(state){paused=!!state;const p=$('pause');

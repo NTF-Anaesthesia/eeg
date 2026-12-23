@@ -7,16 +7,27 @@
 const QZ_OPTS={
  phase:['Awake or lightly sedated','General anaesthesia','Too deep: burst suppression','Lightening or emerging'],
  agent:['Propofol','Sevoflurane','Propofol with ketamine','Propofol with dexmedetomidine'],
- arousal:['No','Yes']};
-const QZ_ASK={phase:'Depth or phase?',agent:'Most likely agent?',arousal:'Arousal response to stimulation?'};
-const QZ_SHORT={phase:'Phase',agent:'Agent',arousal:'Arousal'};
+ arousal:['No','Yes'],
+ pattern:['Symmetric EEG','EMG / diathermy','Weak alpha / SR','Asymmetry'],
+ action:['Continue; observe','Check EEG & EMG','Reduce hypnotic','Check perfusion']};
+const QZ_ASK={phase:'Depth or phase?',agent:'Most likely agent?',arousal:'Arousal response to stimulation?',
+ pattern:'EEG / monitor pattern?',action:'Immediate clinical step?'};
+const QZ_SHORT={phase:'Phase',agent:'Agent',arousal:'Arousal',pattern:'Pattern',action:'Step'};
 const QN={ // shared teaching notes
  prop:'Two bands: strong alpha (8–12 Hz) and slow-delta, dark above about 15 Hz, SEF95 near 15 Hz: the usual propofol pattern at a general anaesthetic level. Propofol and sevoflurane look alike; sevoflurane adds theta (around 5 Hz) from about 1 MAC, filling the gap between slow and alpha. Treat that as a clue, not a test.',
  sevo:'Alpha and slow-delta with theta (around 5 Hz) filling the gap between them, a sevoflurane feature from about 1 MAC; the bands look broader and merge more than with propofol. Telling the agents apart from the DSA alone is uncertain.',
  arousal:'After the incision the alpha band dipped, then faster activity (around 18 Hz) appeared and SEF95 rose at an unchanged hypnotic level. That sequence is consistent with an arousal response to noxious stimulation, but it is not specific: check the clinical signs, drug delivery and signal quality before treating. An opioid blunts the response.',
  emerge:'The anaesthetic has stopped: alpha weakens and slows, slow-delta fades, faster activity returns and SEF95 climbs over minutes as the effect wears off. The change is gradual and follows the drug, unlike the quicker change after the incision. The index lags the EEG.',
  dex:'Slow activity and spindle-like bursts grew and the alpha band became weaker and slower at a steady propofol target, with less fast activity: consistent with dexmedetomidine added to propofol. The index may fall a little; the pattern is a teaching approximation and real patients vary.',
- ket:'BIS and SEF95 rose although the propofol target did not change and nothing was stopped: ketamine adds fast beta-gamma activity and weakens alpha. A high index here need not mean light anaesthesia or emergence. Compare with emergence: there the slow-delta fades too; here it stays.'};
+ ket:'BIS and SEF95 rose although the propofol target did not change and nothing was stopped: ketamine adds fast beta-gamma activity and weakens alpha. A high index here need not mean light anaesthesia or emergence. Compare with emergence: there the slow-delta fades too; here it stays.',
+ emg:'High-BIS EMG trap: propofol Ce is unchanged and classic alpha (8–12 Hz) and slow-delta (<4 Hz) bands remain intact on the DSA, but frontalis muscle activity (EMG > 48 dB) overlays high-frequency noise on the raw EEG and drives BIS spuriously high (Schuller et al. 2015). Inspect raw EEG, DSA and the EMG bar rather than bolusing propofol blindly.',
+ diathermy:'Electrical diathermy interference adds clipping bursts on the raw EEG, broadband vertical stripes across the DSA and drives SQI down (< 50%). Do not act on a processed index when SQI is degraded; inspect the raw tracing, underlying DSA bands and clinical context once interference clears.',
+ emergeClean:'True emergence after stopping propofol: unlike the earlier EMG artefact trap, slow-delta and alpha genuinely fade as Ce falls while physiological faster activity returns gradually. Always distinguish true emergence from high-frequency muscle contamination.',
+ elderWeak:'Older-brain weak-alpha trap: ageing attenuates overall EEG amplitude, reduces alpha power (~9 dB lower) and slows the alpha peak (~1 Hz slower; Purdon et al. 2015). A dimmer DSA and a mid-50s index at Ce 3.5 µg/ml do not mean light anaesthesia; avoid chasing young-adult alpha brightness with higher targets.',
+ elderBs:'Frail elderly burst suppression trap: at a standard adult propofol target (Ce 4.8 µg/ml), the older brain enters burst suppression (SR > 0% with flat intervals on raw EEG and dark vertical DSA gaps) even while BIS lags or reads in the 30s–40s (Purdon et al. 2015; Bruhn et al. 2000). Inspect SR and raw EEG and titrate hypnotic down unless suppression is intended.',
+ bilatBase:'Symmetric bilateral baseline under propofol GA: Left and Right DSAs show matched alpha (8–12 Hz) and slow-delta (<4 Hz) bands, comparable SEF95 and ASYM inside the ±20% band. A clean bilateral baseline is essential before vascular cross-clamping.',
+ bilatAsym:'Unilateral hemispheric asymmetry at an unchanged propofol target: Right-sided alpha loss and slowing with ASYM shifting above 20% toward Left signals possible ipsilateral cerebral hypoperfusion (such as carotid clamping). A unilateral Left sensor alone would have missed this. Alert the surgical team, check blood pressure, oxygenation and sensor impedance, and consider augmenting perfusion pressure or shunting.',
+ bilatEmerge:'Symmetric bilateral emergence after perfusion recovery and stopping propofol: both hemispheres lighten together as Ce falls, with ASYM remaining inside the ±20% band.'};
 const QP={ // debrief teaching pearls (full unshortened sevoflurane clinical pearl wording preserved)
  prop:'Strong alpha (8–12 Hz) and slow-delta with SEF95 near 15 Hz; dark above ~15 Hz. Propofol and sevoflurane look alike; treat DSA patterns as clues, not tests.',
  sevo:QN.sevo,
@@ -29,7 +40,10 @@ const QUIZ={
  tci:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:690,a:{phase:1,agent:0,arousal:1},note:QN.arousal,pearl:QP.arousal},{at:1500,a:{phase:3,agent:0,arousal:0},note:QN.emerge,pearl:QP.emerge}],
  sevo:[{at:345,a:{phase:1,agent:1,arousal:0},note:QN.sevo,pearl:QP.sevo},{at:640,a:{phase:1,agent:1,arousal:1},note:QN.arousal,pearl:QP.arousal},{at:1290,a:{phase:3,agent:1,arousal:0},note:QN.emerge+' Volatile washout is quick in this case.',pearl:QP.emerge+' Volatile washout is quick in this case.'}],
  propdex:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:1000,a:{phase:1,agent:3,arousal:0},note:QN.dex,pearl:QP.dex},{at:1650,a:{phase:3,agent:[0,3],arousal:0},note:QN.emerge+' Dexmedetomidine leaves slowly, so the slow activity can linger.',pearl:QP.emerge+' Dexmedetomidine leaves slowly, so the slow activity can linger.'}],
- propket:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:700,a:{phase:1,agent:2,arousal:0},note:QN.ket,pearl:QP.ket},{at:1650,a:{phase:3,agent:[0,2],arousal:0},note:QN.emerge+' The ketamine was stopped earlier, so the agent now is mainly propofol.',pearl:QP.emerge+' The ketamine was stopped earlier, so the agent now is mainly propofol.'}]};
+ propket:[{at:345,a:{phase:1,agent:0,arousal:0},note:QN.prop,pearl:QP.prop},{at:700,a:{phase:1,agent:2,arousal:0},note:QN.ket,pearl:QP.ket},{at:1650,a:{phase:3,agent:[0,2],arousal:0},note:QN.emerge+' The ketamine was stopped earlier, so the agent now is mainly propofol.',pearl:QP.emerge+' The ketamine was stopped earlier, so the agent now is mainly propofol.'}],
+ emgtrap:[{at:510,a:{phase:1,pattern:1,action:1},note:QN.emg},{at:625,a:{phase:1,pattern:1,action:1},note:QN.diathermy},{at:1280,a:{phase:3,pattern:0,action:0},note:QN.emergeClean}],
+ elderbs:[{at:360,a:{phase:1,pattern:2,action:[0,1]},note:QN.elderWeak},{at:540,a:{phase:2,pattern:2,action:2},note:QN.elderBs},{at:1280,a:{phase:3,pattern:0,action:0},note:QN.emerge}],
+ bilatasym:[{at:350,a:{phase:1,pattern:0,action:0},note:QN.bilatBase},{at:580,a:{phase:1,pattern:3,action:3},note:QN.bilatAsym},{at:1320,a:{phase:3,pattern:0,action:0},note:QN.bilatEmerge}]};
 const qz={on:false,case:null,done:new Set(),i:-1,score:0,max:0,log:[],snaps:{},open:false,ended:false,seed:0,letters:{},debrief:null};
 let qzDebriefSync=null;
 function qzFmt(sec){const s=Math.max(0,Math.round(sec)),m=Math.floor(s/60),r=s%60;return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;}
@@ -116,10 +130,19 @@ function qzMark(cp,f){const res=[];let got=0;
   res.push({q,ok,your:v==null?'No answer':QZ_OPTS[q][v],right:(Array.isArray(c)?c:[c]).map(j=>QZ_OPTS[q][j]).join(' or ')});}
  workspace.dataset.quiz='reveal';qzNames(); // the answer shows the drug details (pump panel) and case names until the case continues
  const col=COLS[COLS.length-1]||{},bis=col.bis==null?'--':Math.round(col.bis),sef=col.sef==null?'--':Math.round(col.sef);
+ let bisLine=`Hidden BIS <b id="quizBis">${bis}</b> · SEF95 ${sef} Hz`;
+ if(typeof ADV!=='undefined'&&ADV.ch===4&&R.COLS.length){
+  const cr=R.COLS[R.COLS.length-1],bisR=cr.bis==null?'--':Math.round(cr.bis),sefR=cr.sef==null?'--':Math.round(cr.sef);
+  const t=a=>{const x=a.slice(-30);return x.reduce((m,q)=>m+q.tp,0)/Math.max(1,x.length);},pl=Math.pow(10,t(HIST)/10),pr=Math.pow(10,t(R.HIST)/10),as=Math.round(100*Math.abs(pl-pr)/(pl+pr+1e-9));
+  bisLine=`Hidden BIS L <b id="quizBis">${bis}</b> · R <b>${bisR}</b> · SEF95 ${sef}/${sefR} Hz · ASYM ${as}%`;
+ }else{
+  if(col.bsr>=5)bisLine+=` · SR ${Math.round(col.bsr)}%`;
+  if(col.emg>=48||col.sqi<50)bisLine+=` · EMG ${Math.round(col.emg)} dB · SQI ${col.sqi}%`;
+ }
  qz.score+=got;qz.max+=res.length;qz.log.push({i:qz.i,at:cp.at,got,of:res.length,res,bis,sef,note:cp.note,pearl:cp.pearl||cp.note});
  qCard.innerHTML=`<h2 id="quizTitle">Checkpoint ${qz.i+1}: ${got} of ${res.length}</h2><ul class="quiz-res">`+
   res.map(r=>`<li class="${r.ok?'ok':'no'}"><b>${QZ_ASK[r.q]}</b> ${r.ok?'Correct':'Not quite'}: ${qEsc(r.right)}${r.ok?'':` <span>(you: ${qEsc(r.your)})</span>`}</li>`).join('')+
-  `</ul><p class="quiz-bis">Hidden BIS <b id="quizBis">${bis}</b> · SEF95 ${sef} Hz</p><p class="quiz-case" id="quizCase">${qzLetter(qz.case)} is ${qEsc(CASES[qz.case].label)}</p>`+
+  `</ul><p class="quiz-bis">${bisLine}</p><p class="quiz-case" id="quizCase">${qzLetter(qz.case)} is ${qEsc(CASES[qz.case].label)}</p>`+
   qzEvents(qz.i)+`<p class="quiz-note">${qEsc(cp.note)}</p>`+
   `<div class="quiz-actions"><button type="button" id="quizNext">Continue the case</button></div>`;
  qzLocks();qzShow();$('quizNext').onclick=()=>{qzClose();if(paused)$('pause').click();};$('quizNext').focus({preventScroll:true});}
@@ -169,7 +192,7 @@ function qzSummary(){const id=qz.case,cps=QUIZ[id]||[],n=cps.length,label=CASES[
   (qz.log.length<n?`<p class="quiz-note">${n-qz.log.length} checkpoint(s) were skipped (the timeline jumped past them).</p>`:'')+
   `<div class="quiz-jump-bar" id="quizJumpBar" hidden><span id="quizJumpText" role="status" aria-live="polite"></span><button type="button" class="quiz-replay" id="quizReplayBtn">Replay</button></div>`+
   (items?`<ol class="quiz-debrief" id="quizDebrief">${items}</ol>`:'')+
-  `<p class="quiz-note">The patterns are a teaching approximation from population data; real patients vary. Tap Reveal to see the index again.</p>`+
+  `<p class="quiz-note">Synthetic teaching simulation only — not validated clinical device output or dosing advice. Real patients vary; tap Reveal to see the index again.</p>`+
   `<div class="quiz-actions"><button type="button" id="quizAgain">Play again</button><button type="button" id="quizDone">Close</button></div>`;
  qz.case=null;qz.ended=true;qz.debrief={id,t0:caseT0,activeCp:-1,cpKey:null,cpSnaps:Object.assign({},qz.snaps),snaps:TL.snaps.slice(),events:TL.events.slice(),max:TL.max,histL:HIST.slice(),histR:R.HIST.slice(),pumpHist:typeof PUMP!=='undefined'?PUMP.hist.slice():[]};
  const syncJumpBar=()=>{
@@ -256,6 +279,8 @@ function qzLocks(){const ask=qzAsking(),cp=qzAtCp(),run=qzRunning();
  const tl=run||cp;
  // Keep the readouts and the disclosure available on reveal, and preserve the model/patient lock after delivery.
  pumpBox.querySelectorAll('button, input, select').forEach(el=>qzLock(el,tl,scripted,PUMP.mg>0&&pumpSetupIds.includes(el.id)));
+ const exOpts=$('exampleOptions');if(exOpts)exOpts.querySelectorAll('input, button, select').forEach(el=>qzLock(el,tl,scripted,el.id==='stimBtn'&&TL.busy));
+ qzLock($('examplePlay'),tl,scripted,TL.busy);
  const wsEv=$('wsEvents');
  if(wsEv){const wasLocked=wsEv.dataset.locked==='on';if(tl&&!wasLocked)wsEv.open=false;wsEv.dataset.locked=tl?'on':'off';
   wsEv.classList.toggle('locked',tl);wsEv.querySelectorAll('button, input, select').forEach(el=>qzLock(el,tl,scripted));}

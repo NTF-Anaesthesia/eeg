@@ -260,6 +260,14 @@ body.ws-page{
 @media (min-width:1101px),(orientation:landscape) and (min-width:640px){
  .ws-page #monitor .ws-qcard fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* iPad landscape (touch): tighten card chrome slightly so 3 four-option questions fit without scrolling (all targets >= 44 px) */
+@media (orientation:landscape) and (min-width:640px) and (max-height:1050px) and (max-width:1366px) and (pointer:coarse){
+ .ws-page #monitor .quiz-card.ws-qcard{padding:8px 10px}
+ .ws-page .ws-qcard .quiz-lead{font-size:14px;line-height:1.2}
+ .ws-page .ws-qcard fieldset{margin-top:2px}
+ .ws-page .ws-qcard .quiz-actions{margin-top:4px}
+ .ws-page .ws-qcard .quiz-actions button{min-height:44px}
+}
 /* phone landscape: the column is short; two answers a row still, smaller text */
 @media (orientation:landscape) and (max-height:540px){.ws-page .ws-qcard label{font-size:15px}.ws-page .ws-qcard .quiz-lead{display:none}}
 .ws-page #monitor .tline.locked,.ws-page #tLine.locked{opacity:.55}

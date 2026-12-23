@@ -218,7 +218,7 @@ $('pModel').onchange=e=>{if(pumpQuizLocked())return;PUMP.model=e.target.value;pu
 const ptIn=()=>{const n=(id,lo,hi,d)=>{const v=+$(id).value;return v>=lo&&v<=hi?v:d;};
  PUMP.pt={sex:$('pSex').value,age:n('pAge',18,90,PUMP.pt.age),height:n('pHt',140,210,PUMP.pt.height),weight:n('pWt',40,160,PUMP.pt.weight)};pumpModes();};
 for(const id of pumpPatientIds)$(id).addEventListener('change',()=>{if(pumpQuizLocked())return;ptIn();pumpUI();});
-$('pReset').onclick=()=>{if(pumpQuizLocked())return;if(PUMP.next?.ev==='bsBolus'&&PUMP.next.mode)PUMP.mode=PUMP.next.mode;pumpStart();$('storyCap').textContent='';if(typeof caseUrl==='function')caseUrl(null);}; // Reset ends a case: no caption, no ?case=
+$('pReset').onclick=()=>{if(pumpQuizLocked())return;if(PUMP.next?.ev==='bsBolus'&&PUMP.next.mode)PUMP.mode=PUMP.next.mode;pumpStart();if(typeof clearCaseMods==='function')clearCaseMods();$('storyCap').textContent='';if(typeof caseUrl==='function')caseUrl(null);}; // Reset ends a case: no caption, no ?case=
 // a manual change ends any case or demo and clears its caption, so an old Induce or Emerge caption never sits beside a new
 // target (owner, 25 Nov 2026: "Emergence: drug targets are zero" stayed up at a 6.3 µg/ml target)
 const pumpManual=()=>{if(story?.case&&typeof caseUrl==='function')caseUrl(null);stopStory();$('storyCap').textContent='';},pumpAddOn=()=>{if(!story)$('storyCap').textContent='';};

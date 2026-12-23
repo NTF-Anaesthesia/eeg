@@ -45,7 +45,7 @@ try{
  // 4. a case with the quiz: neutral case names, no step captions, drug details hidden, the reveal shows names and pump
  page=await open('?case=propket&quiz=1',1280,860);
  assert.equal(await page.evaluate(()=>qz.case),'propket');assert.ok(await page.locator('#pumpCtl').isHidden(),'quiz hides the drug details');
- assert.deepEqual(await caseNames(page),['Case A','Case B','Case C','Case D'],'neutral case names in the quiz');
+ assert.deepEqual(await caseNames(page),['Case A','Case B','Case C','Case D','Case E','Case F','Case G'],'neutral case names in the quiz');
  await runTo(page,350);await page.waitForSelector('#quizCard:not([hidden]) #quizTitle');await page.click('#quizCheck');await page.click('#quizNext');
  await runTo(page,500);assert.equal(await page.textContent('#storyCap'),'','no step caption in a quiz case');
  await runTo(page,705);await page.waitForSelector('#quizCard:not([hidden]) #quizTitle');assert.match(await page.textContent('#quizTitle'),/Checkpoint 2 of 3/);

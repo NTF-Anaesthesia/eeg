@@ -15,7 +15,7 @@ try{
  await page.goto(BASE+'workshop/?case=tci&quiz=1');await ready();
  const caseOption=page.locator('#caseChoice option[value=tci]');
  const neutralName=await caseOption.textContent();
- assert.match(neutralName,/^Case [A-D]$/);
+ assert.match(neutralName,/^Case [A-G]$/);
  assert.equal(await page.evaluate(()=>qz.case),'tci');
  await page.selectOption('#caseChoice','');
  await page.waitForTimeout(300);
@@ -238,7 +238,7 @@ try{
  // cancelling mid-case after answering CP1 keeps quiz anonymous and opens no debrief
  await runTo(350);await card();await answer({phase:1,agent:0,arousal:0});await page.click('#quizNext');
  const midNeutral=await page.locator('#caseChoice option[value=tci]').textContent();
- assert.match(midNeutral,/^Case [A-D]$/,'neutral name kept mid-quiz');
+ assert.match(midNeutral,/^Case [A-G]$/,'neutral name kept mid-quiz');
  await page.selectOption('#caseChoice','');
  await page.waitForTimeout(250);
  assert.ok(await page.locator('#quizCard').isHidden(),'mid-quiz cancel opens no debrief');

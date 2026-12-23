@@ -59,7 +59,7 @@ $('playSpeed').addEventListener('input',e=>{window.speedPicked=true;setSpeed(+e.
 // laryngoscopy"): effect-site target 6 µg/ml, then 3.5 for maintenance 150 sim s later: BIS dips into the 20s for a minute or so (owner, 25 Nov 2026:
 // "induction should produce a bit of like 20s initially"), then settles in the 40s
 const INDUCE_CAP='Induction: effect-site target 6 µg/ml so the patient is deep for laryngoscopy; the target drops to 3.5 µg/ml after 2½ minutes.';
-$('induceBtn').addEventListener('click',()=>{stopStory();const tci=typeof PUMP!=='undefined'&&PUMP.on;if(tci){pumpSet({target:6});}else if(mode==='mix'){selectMix(selectedMix,selectedMixVariant);}else{depth=.57;$('depth').value=57;}applyTarget();if(paused)pause.click();
+$('induceBtn').addEventListener('click',()=>{stopStory();if(typeof clearCaseMods==='function')clearCaseMods();if(typeof caseUrl==='function')caseUrl(null);const tci=typeof PUMP!=='undefined'&&PUMP.on;if(tci){pumpSet({target:6});}else if(mode==='mix'){selectMix(selectedMix,selectedMixVariant);}else{depth=.57;$('depth').value=57;}applyTarget();if(paused)pause.click();
  $('storyCap').textContent=tci?INDUCE_CAP:'Induction: watch the raw EEG and DSA evolve towards the selected target.';
  if(tci)PUMP.next={at:simT+150,target:3.5,was:INDUCE_CAP,cap:'Maintenance: target down to 3.5 µg/ml after laryngoscopy. Watch the alpha and slow-delta bands settle.'};syncPlayback();});
 channels.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ADV.ch=+b.dataset.ch;ADV.hemi='L';ADV.review=null;ADV.sensor=null;ADV.dlg=null;ADV.menu=false;ADV.pop=null;ADV.hc=null;ADV.chartKey=null;advRelayout();advOv();dirty=true;syncDemoControls();}));
