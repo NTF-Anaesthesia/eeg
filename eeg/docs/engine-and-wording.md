@@ -21,7 +21,8 @@ Part of the BIS to DSA / processed EEG notes. Index: [../NOTES.md](../NOTES.md).
 - Older patient (Purdon 2015): all power lower, alpha about 9 dB lower and 1 Hz slower (0.5 Hz with sevo), and
   suppression appears at a lighter depth (the `bs` term is taken from depth + 0.12). In TCI pump mode (`pump.js`), the
   patient's age input couples smoothly into the same phenotype above age 45 (0 at age ≤ 45 so baseline age 40–45 is
-  unchanged, ramping to full older-brain scaling and +18% propofol depth sensitivity by age 80).
+  unchanged, ramping smoothly to full older-brain scaling and +0.12 burst-suppression depth shift by age 80 without
+  double-counting when `mods.elderly` is also set).
 - Selectable clinical states and artefacts (22 Dec 2026):
   - **N₂O transition** (`mods.n2oTrans`; Pavone 2016, PMID 26118489, PMC4675698): clinically, switching from volatile
     anaesthesia to high-concentration N₂O produces a transient (typically minutes-long) large-amplitude slow-delta

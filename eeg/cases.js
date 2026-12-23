@@ -25,12 +25,13 @@ function restoreCaseView(){if(casePrevCh==null)return;const target=casePrevCh;ca
  if(typeof ADV!=='undefined'&&ADV.ch!==target){const b=document.querySelector(`#channelChoice [data-ch="${target}"]`);
   if(mon.skin==='advance'&&b){caseChAuto=true;try{b.click();}finally{caseChAuto=false;}}
   else{ADV.ch=target;ADV.hc=null;ADV.chartKey=null;}}}
+function pumpHasDrug(){return typeof PUMP!=='undefined'&&PUMP.on&&(PUMP.mg>0||PUMP.k.tot>0||PUMP.x.tot>0||PUMP.sevoEt>0||PUMP.remi>0);}
 function clearCaseMods(opts){let ch=false;
  if(caseOwnedMods.elderly){caseOwnedMods.elderly=false;if(mods.elderly){mods.elderly=false;if($('mElder'))$('mElder').checked=false;ch=true;}}
  for(const [k,id] of SMODS)if(caseOwnedMods[k]){caseOwnedMods[k]=false;if(mods[k]){mods[k]=false;if($(id))$(id).checked=false;ch=true;}}
  if(caseOwnedMods.asym){caseOwnedMods.asym=false;if(mods.asym){if(typeof setAsym==='function')setAsym('');else mods.asym='';ch=true;}}
  if(caseOwnedMods.nmb){caseOwnedMods.nmb=false;if(mods.nmbMode==='on'){nmReset();mods.nmbK=0;mods.nmb=false;if(typeof setNmb==='function')setNmb('off');else mods.nmbMode='off';ch=true;}}
- if(casePrevPt&&typeof PUMP!=='undefined'){PUMP.pt=Object.assign({},casePrevPt);casePrevPt=null;if(typeof pumpModes==='function')pumpModes();if(typeof pumpApply==='function')pumpApply();if(typeof pumpUI==='function')pumpUI();ch=true;}
+ if(casePrevPt&&typeof PUMP!=='undefined'&&!pumpHasDrug()){PUMP.pt=Object.assign({},casePrevPt);casePrevPt=null;if(typeof pumpModes==='function')pumpModes();if(typeof pumpApply==='function')pumpApply();if(typeof pumpUI==='function')pumpUI();ch=true;}
  if(!opts?.keepView)restoreCaseView();
  if(ch){applyTarget();dirty=true;if(typeof wsEventsSync==='function')wsEventsSync();if(typeof syncLearning==='function')syncLearning();}}
 document.querySelectorAll('#channelChoice button').forEach(b=>b.addEventListener('click',()=>{if(!caseChAuto)casePrevCh=null;}));

@@ -232,16 +232,20 @@ chk('Stimulus at 0.57, delta arousal', 'BIS change (falls)', sd.bis - q57.bis, -
   const tot = lo + mid + hi; chk('SedLine EEG', 'share of power above 14 Hz', hi / tot, .12, .3); chk('SedLine EEG', 'share of power at 4-14 Hz (the dominant band)', mid / tot, .45, .85);
   const sd = Math.sqrt(vr(Array.from(y))); chk('SedLine EEG', 'typical peak-to-peak at 5 uV/mm (px, 4 sd)', 4 * sd * 6.43 / 5, 60, 130); }
 
-// Age-coupled TCI phenotype: age 40-45 matches baseline; older age attenuates & slows alpha and increases depth sensitivity
+// Age-coupled TCI phenotype: age 40-45 matches baseline; older age attenuates & slows alpha and shifts burst suppression lighter without double-counting mods.elderly
 { const m40 = run('mix', { propofol: 3.5 }, { age: 40 }, 120, null, 4), m45 = run('mix', { propofol: 3.5 }, { age: 45 }, 120, null, 4);
   const mBase = run('mix', { propofol: 3.5 }, {}, 120, null, 4), m80 = run('mix', { propofol: 3.5 }, { age: 80 }, 120, null, 4);
-  const m40hi = run('mix', { propofol: 4.5 }, { age: 40 }, 120, null, 4), m80hi = run('mix', { propofol: 4.5 }, { age: 80 }, 120, null, 4);
+  const m40hi = run('mix', { propofol: 5.0 }, { age: 40 }, 120, null, 4), m80hi = run('mix', { propofol: 5.0 }, { age: 80 }, 120, null, 4);
+  const mElder48 = run('mix', { propofol: 4.8 }, { age: 82, elderly: true }, 120, null, 4), mAge82 = run('mix', { propofol: 4.8 }, { age: 82 }, 120, null, 4);
   chk('TCI age 40 vs baseline', 'BIS diff', Math.abs(m40.bis - mBase.bis), 0, 0.01);
   chk('TCI age 45 vs baseline', 'BIS diff', Math.abs(m45.bis - mBase.bis), 0, 0.01);
   chk('TCI age 80 vs 40 (Ce 3.5)', '8-12 Hz dB change', m80.band(8, 12) - m40.band(8, 12), -12, -7);
   chk('TCI age 80 vs 40 (Ce 3.5)', 'alpha peak shift Hz', m80.peak(7, 14) - m40.peak(7, 14), -2.5, -0.5);
-  chk('TCI age 80 vs 40 (Ce 4.5)', 'SR increase (%)', m80hi.sr - m40hi.sr, 20, 95);
-  chk('TCI age 80 vs 40 (Ce 4.5)', 'BIS falls deeper', m80hi.bis - m40hi.bis, -40, -8); }
+  chk('TCI age 80 vs 40 (Ce 5.0)', 'SR increase (%)', m80hi.sr - m40hi.sr, 15, 60);
+  chk('TCI age 80 vs 40 (Ce 5.0)', 'BIS falls deeper', m80hi.bis - m40hi.bis, -15, -3);
+  chk('Elderbs Ce 4.8 (age 82 + elderly)', 'SR (burst suppression, not isoelectric)', mElder48.sr, 10, 40);
+  chk('Elderbs Ce 4.8 (age 82 + elderly)', 'BIS (30s, not isoelectric)', mElder48.bis, 25, 38);
+  chk('Age 82 + elderly vs age 82 alone', 'no double-counting (BIS diff)', Math.abs(mElder48.bis - mAge82.bis), 0, 0.01); }
 
 // Selectable clinical states: N2O transition, ECG bleed-through
 { const bandOf = (cols, lo, hi) => {

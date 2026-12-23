@@ -56,10 +56,10 @@ function sevoDepth(mac){let i=0;while(i<MAC.length-2&&mac>MAC[i+1][0])i++;const 
 // Age-coupled EEG phenotype (Purdon 2015): 0 at age <= 45 (baseline), smoothly rising to 1.0 at age 80+.
 // Also honours the manual "Older patient (over 70)" toggle (`mods.elderly`).
 function ageFactor(m){if(!m)return 0;const a=Number.isFinite(m.age)?cl((m.age-45)/35):0;return Math.max(m.elderly?1:0,a);}
-function mixTarget(m,bsShift,propSens){
+function mixTarget(m,bsShift){
  // above 0.9 the sum saturates softly instead of a hard cap at 0.95 (QA pass, 25 Nov 2026: with the cap, a sum far above it held
  // suppression flat for minutes after every agent was stopped, then dropped); unchanged up to 0.9
- const dP=m.propofol*0.155*(propSens||1),dS=sevoDepth(m.sevo),sh=dP+dS>0?dS/(dP+dS):0,sum=dP+dS,top=1-0.05*sh,
+ const dP=m.propofol*0.155,dS=sevoDepth(m.sevo),sh=dP+dS>0?dS/(dP+dS):0,sum=dP+dS,top=1-0.05*sh,
   hyp=sum<=0.9?sum:0.9+(top-0.9)*(1-Math.exp(-(sum-0.9)/0.35)),on=hyp>0.05?1:0;
  // remifentanil: no BIS effect before stimulation (Guignard 2000); only high doses deepen
  // a background opioid adds 0.03 with a hypnotic (BIS about 3 lower: alone it barely moves BIS, with propofol the same BIS comes at a lower Ce)
@@ -80,8 +80,8 @@ function mixTarget(m,bsShift,propSens){
  p.dH=Math.max(dH,k);p.sh=sh;p.kS=k>0.45&&k/(k+hyp)>0.5?1:0;return p;
 }
 function target(drug,d,mods){mods=mods||{};
- const af=ageFactor(mods),propSens=Number.isFinite(mods.age)&&af>0?1+0.18*af:1;
- const p=drug==='mix'?mixTarget(Object.assign({},MIX0,d),af?0.12*af:0,propSens):baseTarget(drug,d);
+ const af=ageFactor(mods);
+ const p=drug==='mix'?mixTarget(Object.assign({},MIX0,d),af?0.12*af:0):baseTarget(drug,d);
  // older brain (Purdon 2015): much less power, alpha ~9 dB lower and ~1 Hz slower, suppression at a lighter depth
  if(af>0){p.alpha*=Math.pow(0.12,af);p.slow*=Math.pow(0.32,af);p.delta*=Math.pow(0.32,af);p.theta*=Math.pow(0.4,af);p.bg*=Math.pow(0.5,af);p.beta*=Math.pow(0.6,af);p.spindle*=Math.pow(0.4,af);
   p.alphaF-=(drug==='sevo'?0.5:drug==='mix'?1-0.5*p.sh:1)*af;if(drug!=='mix')p.bs=baseTarget(drug,d>=0.96?d:Math.min(0.95,d+0.12*af)).bs;} // shifted, but never isoelectric unless the slider is

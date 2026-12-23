@@ -46,9 +46,9 @@ try {
   assert.ok(await page.locator('#pAgeNote').isVisible(), 'age phenotype note shows for older TCI patient');
   assert.ok(a78.alpha < a40.alpha - 5, `older TCI patient has attenuated alpha (${a40.alpha.toFixed(1)} -> ${a78.alpha.toFixed(1)} dB)`);
 
-  const d40 = await measureAge(40, 4.5);
-  const d78 = await measureAge(78, 4.5);
-  assert.ok(d78.sr > d40.sr + 10, `older TCI patient shows greater suppression sensitivity at Ce 4.5 (SR ${d40.sr.toFixed(1)} -> ${d78.sr.toFixed(1)}%)`);
+  const d40 = await measureAge(40, 4.8);
+  const d78 = await measureAge(78, 4.8);
+  assert.ok(d78.sr > d40.sr + 10 && d78.sr < 65, `older TCI patient shows greater suppression sensitivity at Ce 4.8 without going isoelectric (SR ${d40.sr.toFixed(1)} -> ${d78.sr.toFixed(1)}%)`);
 
   // Switching back to manual agent clears mods.age cleanly
   await page.selectOption('#agentChoice', 'propofol');

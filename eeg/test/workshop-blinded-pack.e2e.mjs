@@ -121,8 +121,13 @@ try {
     await runTo(page, 560);
     const bs = await measure(page, 30);
     assert.ok(Math.abs(bs.ce - 4.8) < 0.2, `elderbs stepped up to standard adult Ce 4.8 (${bs.ce.toFixed(2)})`);
-    assert.ok(bs.srL > 2, `elderbs transitions into burst suppression (SR=${bs.srL?.toFixed(1)}%)`);
-    assert.ok(bs.bisL < 46, `elderbs BIS drops during burst suppression (${bs.bisL?.toFixed(1)})`);
+    assert.ok(bs.srL > 2 && bs.srL < 50, `elderbs transitions into burst suppression without going isoelectric (SR=${bs.srL?.toFixed(1)}%)`);
+    assert.ok(bs.bisL > 20 && bs.bisL < 46, `elderbs BIS drops into 30s-40s during burst suppression (${bs.bisL?.toFixed(1)})`);
+
+    await runTo(page, 630);
+    const lateBs = await measure(page, 20);
+    assert.ok(lateBs.srL > 2 && lateBs.srL < 50, `elderbs stays in burst suppression (not isoelectric) late in Ce 4.8 step (SR=${lateBs.srL?.toFixed(1)}%)`);
+    assert.ok(lateBs.bisL > 20 && lateBs.bisL < 46, `elderbs BIS remains non-isoelectric late in Ce 4.8 step (${lateBs.bisL?.toFixed(1)})`);
 
     await runTo(page, 840);
     const rec = await measure(page, 25);
@@ -268,15 +273,40 @@ try {
       'elderbs manual target takeover preserves elderly phenotype, age 82, and nmbMode'
     );
 
-    // Fresh Induce after manual takeover clears case-owned elderly and nmbMode
+    // Fresh Induce after manual takeover clears case-owned elderly and nmbMode while preserving patient and Ce
+    const ceBeforeTakeoverInduce = await page.evaluate(() => pumpCe());
     await page.click('#induceBtn');
+    const afterTakeoverInduce = await page.evaluate(() => ({ ce: pumpCe(), age: PUMP.pt.age, weight: PUMP.pt.weight, elderly: mods.elderly, nmbMode: mods.nmbMode }));
     assert.deepEqual(
-      await page.evaluate(() => ({ elderly: mods.elderly, nmbMode: mods.nmbMode })),
-      { elderly: false, nmbMode: 'off' },
-      'Induce after elderbs manual takeover clears case-owned elderly and nmbMode'
+      { age: afterTakeoverInduce.age, weight: afterTakeoverInduce.weight, elderly: afterTakeoverInduce.elderly, nmbMode: afterTakeoverInduce.nmbMode },
+      { age: 82, weight: 52, elderly: false, nmbMode: 'off' },
+      'Induce after elderbs manual takeover clears case-owned elderly and nmbMode without swapping locked patient'
     );
+    assert.ok(Math.abs(afterTakeoverInduce.ce - ceBeforeTakeoverInduce) < 0.05, `Ce remains continuous across Induce after takeover (${ceBeforeTakeoverInduce.toFixed(2)} -> ${afterTakeoverInduce.ce.toFixed(2)})`);
 
-    // Run elderbs to normal end -> rewind restores elderly -> Induce clears it -> run to normal end -> Induce yields normal adult alpha
+    // Direct Induce mid-case with drug on board (at 400 s) clears case-owned elderly/nmbMode WITHOUT swapping patient or jumping Ce
+    await page.selectOption('#caseChoice', 'elderbs');
+    await runTo(page, 400);
+    const beforeInduce = await page.evaluate(() => ({ ce: pumpCe(), mg: PUMP.mg, age: PUMP.pt.age, weight: PUMP.pt.weight }));
+    assert.ok(beforeInduce.mg > 50 && Math.abs(beforeInduce.ce - 3.5) < 0.2, `elderbs at 400 s has drug on board (mg=${beforeInduce.mg.toFixed(0)}, Ce=${beforeInduce.ce.toFixed(2)})`);
+    await page.click('#induceBtn');
+    const afterInduce = await page.evaluate(() => ({ ce: pumpCe(), mg: PUMP.mg, age: PUMP.pt.age, weight: PUMP.pt.weight, elderly: mods.elderly, nmbMode: mods.nmbMode, target: PUMP.target }));
+    assert.deepEqual(
+      { age: afterInduce.age, weight: afterInduce.weight, elderly: afterInduce.elderly, nmbMode: afterInduce.nmbMode, target: afterInduce.target },
+      { age: 82, weight: 52, elderly: false, nmbMode: 'off', target: 6 },
+      'Induce mid-case preserves locked patient demographics while clearing case-owned elderly/nmbMode'
+    );
+    assert.ok(Math.abs(afterInduce.ce - beforeInduce.ce) < 0.05, `Ce remains continuous across Induce (${beforeInduce.ce.toFixed(2)} -> ${afterInduce.ce.toFixed(2)})`);
+
+    // Deselecting elderbs before any drug is given restores default adult patient demographics
+    await page.click('#pReset');
+    assert.deepEqual(await page.evaluate(() => ({ age: PUMP.pt.age, weight: PUMP.pt.weight, modAge: mods.age })), { age: 40, weight: 70, modAge: 40 }, 'Reset restores default adult demographics after elderbs');
+    await page.selectOption('#caseChoice', 'elderbs');
+    assert.equal(await page.evaluate(() => PUMP.pt.age), 82, 'elderbs sets age 82');
+    await page.selectOption('#caseChoice', '');
+    assert.deepEqual(await page.evaluate(() => ({ age: PUMP.pt.age, weight: PUMP.pt.weight, modAge: mods.age })), { age: 40, weight: 70, modAge: 40 }, 'deselecting elderbs before drug is given restores default adult demographics');
+
+    // Run elderbs to normal end -> rewind restores elderly -> Induce clears it -> Reset restores 40 y adult -> Induce yields normal adult alpha
     await page.selectOption('#caseChoice', 'elderbs');
     await runTo(page, 1810);
     assert.deepEqual(
@@ -295,11 +325,13 @@ try {
 
     await page.selectOption('#caseChoice', 'elderbs');
     await runTo(page, 1810);
+    await page.click('#pReset');
+    assert.deepEqual(await page.evaluate(() => ({ age: PUMP.pt.age, weight: PUMP.pt.weight, modAge: mods.age, elderly: mods.elderly })), { age: 40, weight: 70, modAge: 40, elderly: false }, 'Reset after elderbs end restores default adult patient');
     await page.click('#induceBtn');
     await page.evaluate(() => { paused = true; tlRun(340); dirty = true; });
     const afterElder = await measure(page, 25);
-    assert.equal(afterElder.elderly, false, 'Induce after elderbs end runs with normal adult phenotype');
-    assert.ok(afterElder.alphaL > elderWeak.alphaL + 4, `Induce after elderbs end produces normal adult alpha power (${elderWeak.alphaL.toFixed(1)} -> ${afterElder.alphaL.toFixed(1)} dB)`);
+    assert.equal(afterElder.elderly, false, 'Induce after Reset runs with normal adult phenotype');
+    assert.ok(afterElder.alphaL > elderWeak.alphaL + 4, `Induce after Reset produces normal adult alpha power (${elderWeak.alphaL.toFixed(1)} -> ${afterElder.alphaL.toFixed(1)} dB)`);
     await ctx.close();
   }
 
