@@ -331,7 +331,7 @@ test('buildShareUrl produces clean canonical deep links on /workshop/ and /', ()
 });
 
 test('parseShareParams round-trips every combination for both /workshop/ and /', () => {
-  const cases = ['', 'tci', 'sevo', 'propket', 'propdex'];
+  const cases = ['', 'tci', 'sevo', 'propket', 'propdex', 'emgtrap', 'elderbs', 'bilatasym'];
   for (const isWorkshopPage of [true, false]) {
     const base = isWorkshopPage ? 'https://eeg.anantf.com/workshop/' : 'https://eeg.anantf.com/';
     for (const caseId of cases) {

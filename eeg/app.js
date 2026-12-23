@@ -103,8 +103,8 @@ function target(drug,d,mods){mods=mods||{};
  // muscle relaxant: no facial EMG, and the muscle share of the awake fast activity goes too (stage 1, at once)
  // the fast-power cut scales with how light the patient is (lt): under GA only the EMG goes
  const nk=mods.nmbK??(mods.nmb?1:0);if(nk>0){const lt=cl((0.45-(p.dH??d))/0.3)*nk;p.emg*=1-nk;p.gamma*=1-0.95*lt;p.beta*=1-0.75*lt;}
- // one-sided change (the Asymmetry control): the affected hemisphere's EEG slows, as with unilateral ischaemia or a regional block effect
- if(mods.asym&&mods.asym===mods.side){p.alpha*=0.35;p.beta*=0.45;p.gamma*=0.45;p.slow+=18;p.delta+=6;}
+ // one-sided change (the Asymmetry control / unilateral hypoperfusion): the affected hemisphere loses alpha and fast power and slows/attenuates, driving bilateral ASYM outside the ±20% dead band
+ if(mods.asym&&mods.asym===mods.side){p.alpha*=0.1;p.beta*=0.2;p.gamma*=0.2;p.bg*=0.3;p.theta*=0.45;p.slow=p.slow*0.42+18;p.delta=p.delta*0.55+6;}
  // facial EMG; an opioid blunts the response to surgery, so less of it
  if(mods.emg){p.emg=Math.max(p.emg,6*(drug==='mix'?Math.max(0.25,1-((d.remi||0)+2*(d.opioid||0))/6):1)*(1-nk));}
  // relaxant stage 2 (Engine nmbS, after ~60 s in a light patient): fast power falls further, slow waves appear (Schuller 2015)
@@ -388,7 +388,7 @@ function dispGen(n){if(!deng)deng=new Engine();dispFollow(deng,eng);for(let i=0;
 // suppression, a stimulus, the relaxant or the warmer), the display engines refill the visible seconds from the current state at
 // once, at most every 0.4 s of real time. At 1x the trace is the sim's own signal and sweeps through as it happens.
 let dispKey=null,dispLast=-1e9;
-function dispSig(E){const p=E.p,L=v=>Math.log10(Math.max(0,v)+1e-3);return [p.dH??0,L(p.alpha),L(p.slow+p.delta+p.theta),L(p.beta+p.gamma+p.ar),L(p.emg),p.bs,E.stT>0?1:0,E.nmbOn?1:0,E.wa>0.5?1:0,E.mods?.ecg?1:0,E.n2oK>0.1?(E.n2oT<46?1:2):0,E.hypoK>0.1?1:0];}
+function dispSig(E){const p=E.p,L=v=>Math.log10(Math.max(0,v)+1e-3);return [p.dH??0,L(p.alpha),L(p.slow+p.delta+p.theta),L(p.beta+p.gamma+p.ar),L(p.emg),p.bs,E.stT>0?1:0,E.nmbOn?1:0,E.wa>0.5?1:0,E.mods?.diathermy?1:0,E.mods?.ecg?1:0,E.n2oK>0.1?(E.n2oT<46?1:2):0,E.hypoK>0.1?1:0];}
 function dispMoved(a,b){if(!a)return true;if(Math.abs(a[0]-b[0])>0.03||Math.abs(a[5]-b[5])>0.05)return true;
  for(let i=1;i<5;i++)if(Math.abs(a[i]-b[i])>0.15)return true;for(let i=6;i<a.length;i++)if(a[i]!==b[i])return true;return false;}
 function dispRefill(){const secs=Math.max(8,mon.skin==='advance'&&typeof advSecs==='function'?advSecs():8),n=Math.min(SIGMAX,Math.round(secs*FS));
@@ -598,7 +598,7 @@ function describe(){const d=typeof eng.de==='number'?eng.de:0;let n,t;
  if(mods.nmb&&inducedDepth(drug,eng.de)>=0.3)t+=' Muscle relaxant reduces facial EMG but cannot exclude all contamination. Paralysis removes movement as a warning sign and does not provide hypnosis or analgesia.';
  else if(mods.nmb)t+=' Muscle relaxant: no facial EMG, so any BIS rise from muscle goes. Paralysis also takes away the muscle share of the awake fast activity. In awake volunteers given a relaxant, BIS fell at once to about 80, then minutes later to the mid-40s (Schuller 2015; an older-monitor study saw 33, once 9). A low BIS under relaxant does not prove unconsciousness.';
  else if(mods.emg)t+=' Muscle activity: high-frequency contamination raises the EMG indicator and can increase BIS without a change in hypnosis. EMG may also accompany arousal; interpret the EEG, stimulus and drug delivery together.';
- if(mods.asym)t+=' One-sided slowing: this example adds slow power and reduces faster activity on the '+(mods.asym==='L'?'left':'right')+'. Use a bilateral view to compare hemispheres. Asymmetry alone does not establish cerebral ischaemia; review signal quality and clinical context.';
+ if(mods.asym)t+=' One-sided slowing: this example attenuates alpha and faster activity with relative slowing on the '+(mods.asym==='L'?'left':'right')+'. Use a bilateral view to compare hemispheres and ASYM. Asymmetry alone does not establish cerebral ischaemia; review signal quality, perfusion and clinical context.';
  if(mods.blink)t+=' Blinks and eye movement: slow one-sided swings on the raw EEG and brighter power at 0.5–2 Hz along the bottom of the DSA. The monitor rejects most of it, but BIS can read a few points low; the biggest blinks are flagged as artefact.';
  if(eng.stT>0){const dh=drug==='mix'?mixTarget(Object.assign({},MIX0,eng.de)).dH:eng.de,bl=drug==='mix'&&eng.de.remi>=4;
   t+=' Surgical stimulus in this example: '+(bl?'remifentanil blunts the response, so the EEG barely changes.':(eng.stK==='beta'||eng.stK!=='alpha'&&eng.stK!=='delta'&&dh<0.5)?'in a light patient, beta (around 18 Hz) and facial EMG rise and BIS jumps 10–20 points. An opioid blunts this.':eng.stK==='delta'?'a paradoxical delta arousal: slow power rises and BIS falls, but this is arousal, not deeper anaesthesia. Interpret with the stimulus, drug delivery and haemodynamics.':'the alpha band dips by about 3 dB for a minute or two (an alpha dropout), which can accompany noxious stimulation. It does not by itself establish pain or awareness. Check timing, drug delivery, signal quality and haemodynamics (Hight 2019).');}
@@ -648,13 +648,13 @@ $('depth').addEventListener('pointerdown',()=>{popDown=true;showPop();});
 addEventListener('pointerup',()=>{if(popDown){popDown=false;clearTimeout(popT);popT=setTimeout(()=>{$('tgtPop').hidden=true;},1100);}});
 $('depth').addEventListener('blur',()=>{popDown=false;$('tgtPop').hidden=true;});
 $('depth').oninput=e=>{stopStory();$('storyCap').textContent='';depth=e.target.value/100;applyTarget();showPop();};
-$('mElder').onchange=e=>{mods.elderly=e.target.checked;applyTarget();};
-$('mEmg').onchange=e=>{mods.emg=e.target.checked;applyTarget();};
+$('mElder').onchange=e=>{mods.elderly=e.target.checked;if(typeof ownCaseMod==='function')ownCaseMod('elderly',false);applyTarget();};
+$('mEmg').onchange=e=>{mods.emg=e.target.checked;if(typeof ownCaseMod==='function')ownCaseMod('emg',false);applyTarget();};
 // muscle relaxant (owner, 14 Oct 2026: on by default): 'auto' gives it at induction and reverses it at emergence, so the
 // awake patient still reads 90s; 'on' paralyses an awake patient now (the awake-paralysis pitfall); 'off' for the EMG teaching
 mods.nmbMode='off';
 function setNmb(m){mods.nmbMode=m;document.querySelectorAll('#nmbSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.nmb===m));applyTarget();}
-document.querySelectorAll('#nmbSeg button').forEach(b=>b.onclick=()=>setNmb(b.dataset.nmb));
+document.querySelectorAll('#nmbSeg button').forEach(b=>b.onclick=()=>{if(typeof ownCaseMod==='function')ownCaseMod('nmb',false);setNmb(b.dataset.nmb);});
 // ===== relaxant buttons and the nerve-stimulator readout =====
 mods.nmbK=0; // from here the block model drives the relaxant effect
 function nmHint(r){if(!nm.given&&nm.ce<0.05)return 'No relaxant on board.';
@@ -665,7 +665,7 @@ function nmHint(r){if(!nm.given&&nm.ce<0.05)return 'No relaxant on board.';
 function nmUI(){const r=nmRead(),t=`T1 ${Math.round(r.t1)}% · TOF count ${r.tofc}`+(r.ptc!=null?` · PTC ${r.ptc}`:'')+(r.tofr!=null?` · TOFr ${r.tofr.toFixed(2)}`:'');
  txt('nmRead',nm.given||nm.ce>0.05?t:'No relaxant given');txt('nmHint',nmHint(r));txt('s2Nm',nm.given||nm.ce>0.05?`TOFc ${r.tofc}`+(r.tofr!=null?` · ${r.tofr.toFixed(2)}`:r.ptc!=null?` · PTC ${r.ptc}`:''):'none');}
 function setAsym(a){mods.asym=a;document.querySelectorAll('#asymSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.asym===a));applyTarget();}
-document.querySelectorAll('#asymSeg button').forEach(b=>b.onclick=()=>setAsym(b.dataset.asym));
+document.querySelectorAll('#asymSeg button').forEach(b=>b.onclick=()=>{if(typeof ownCaseMod==='function')ownCaseMod('asym',false);setAsym(b.dataset.asym);});
 // emergence: stop every drug; the effect site falls slowly (the relaxant is reversed once the patient is light)
 function setCase(c){mods.caseLen=c;document.querySelectorAll('#caseSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.case===c));}
 mods.caseLen='medium';
@@ -674,7 +674,7 @@ $('wakeBtn').onclick=()=>{stopStory();nmSug(2);
  if(drug==='mix'){Object.assign(mix,MIX0);syncMix();depth=mix;}else{depth=0;$('depth').value=0;}
  applyTarget();if(paused)$('pause').click();$('storyCap').textContent='Emergence: drug targets are zero. Watch the evolving EEG and DSA as the modelled effect wears off; the processed index responds with a delay.';};
 $('tReset').onclick=()=>{tim.sup=tim.low=R.tim.sup=R.tim.low=0;dirty=true;};
-$('mDia').onchange=e=>{mods.diathermy=e.target.checked;applyTarget();};
+$('mDia').onchange=e=>{mods.diathermy=e.target.checked;if(typeof ownCaseMod==='function')ownCaseMod('diathermy',false);applyTarget();};
 // ===== target BIS: what the monitor will settle on for the dose set =====
 // A throwaway engine is started at the target and run 36 sim-s; BIS comes from the same features and formula as the
 // live monitor. Computed 180 ms after the last change (cheap: ~15 ms) so dragging stays smooth.
@@ -793,6 +793,7 @@ let story=null;const SMODS=[['emg','mEmg'],['diathermy','mDia']];
 function storyButtonUI(label){if(typeof syncPlayback==='function')syncPlayback();else $('storyBtn').textContent=label;}
 function stopStory(){if(!story)return;story=null;storyButtonUI('Play induction → emergence');}
 $('storyBtn').onclick=()=>{if(story){stopStory();$('storyCap').textContent='';return;}
+ if(typeof clearCaseMods==='function')clearCaseMods();
  nmReset();story={t0:simT,i:-1};mods.elderly=false;$('mElder').checked=false;mods.n2oTrans=mods.hypothermia=mods.ecg=false;if(typeof syncClinicalStates==='function')syncClinicalStates();for(const [k,id] of SMODS){mods[k]=false;$(id).checked=false;}setNmb('off');eng.stT=R.eng.stT=0;eng.stSrc=R.eng.stSrc='';tim.sup=tim.low=R.tim.sup=R.tim.low=0;setSpeed(10);
  if(paused)$('pause').click();storyButtonUI('Stop demonstration');};
 // workshop cases (cases.js) bring their own steps, which may also set the TCI pump (pump) and call act(). A case shows its
@@ -941,11 +942,14 @@ let lastUI=0;let last=performance.now(),dirty=true,colsSinceSnap=0;
 var onColumn=()=>{dirty=true;};
 function frame(now){requestAnimationFrame(frame);try{frameBody(now);}catch(e){const el=$('err');if(el&&el.hidden){el.hidden=false;el.textContent='Display error: '+e.message;}}}
 function frameBody(now){const dt=Math.min(0.1,(now-last)/1000);last=now;
- if(!paused){const target=simT+dt*speed;const need=Math.floor(target*FS)-Math.floor(simT*FS);simT=target;nmStep(dt*speed);if(typeof pumpStep==='function')pumpStep(dt*speed);
-  mirror=speed===1;try{step(need);stepR(need);}finally{mirror=true;}
-  if(speed!==1){const dn=Math.floor((dispT+dt)*FS)-Math.floor(dispT*FS);dispGen(dn);swapCh();try{dispGen(dn);}finally{swapCh();}
-   if(now-dispLast>400&&dispMoved(dispKey,dispSig(eng))){dispRefill();dispLast=now;}}
-  dispT+=dt;runStory();}
+ if(!paused){let target=simT+dt*speed;const cpStop=typeof qzNextTarget==='function'?qzNextTarget(simT,target,true):null;
+  if(cpStop!=null)target=cpStop;const stepDt=Math.max(0,target-simT);
+  if(stepDt>0){const need=Math.floor(target*FS)-Math.floor(simT*FS);simT=target;nmStep(stepDt);if(typeof pumpStep==='function')pumpStep(stepDt);
+   mirror=speed===1;try{step(need);stepR(need);}finally{mirror=true;}
+   if(speed!==1){const dn=Math.floor((dispT+dt)*FS)-Math.floor(dispT*FS);dispGen(dn);swapCh();try{dispGen(dn);}finally{swapCh();}
+    if((cpStop!=null||now-dispLast>400)&&dispMoved(dispKey,dispSig(eng))){dispRefill();dispLast=now;}}
+   dispT+=dt;runStory();}
+  if(typeof qzCaptureDue==='function')qzCaptureDue();}
  if(typeof tlTick==='function')tlTick();
  if(mon.skin==='advance')advTick(dirty);
  if(mon.skin==='sedline')sedTick(dirty);

@@ -103,6 +103,18 @@ reading the DSA and SEF95 with the number hidden. Files: `workshop.js`, `pump.js
   stopped later) at an unchanged propofol target raises BIS and SEF95 and weakens alpha; it wears off before emergence.
 - `propdex` Propofol + dexmedetomidine (Ce 3.5, then 2.5 µg/ml): dex 1 µg/kg over 10 min plus 0.5 µg/kg/h; slow activity and
   spindles build and alpha weakens over the load; the propofol target is lowered, then everything stops for emergence.
+- `emgtrap` EMG / diathermy high-BIS trap (M 48 y, Schnider Ce 3.5 µg/ml): steady propofol GA, then neuromuscular block wears
+  off and facial EMG rises (> 50 dB) driving BIS spuriously into the 60s–80s while alpha and slow-delta remain intact on the DSA,
+  followed by brief monopolar diathermy interference (clipping bursts, broadband DSA stripes, SQI < 50%), resolution after
+  diathermy stops and relaxant is redosed without raising propofol, and emergence (Schuller et al., Br J Anaesth 2015, PMID 26174308).
+- `elderbs` Frail elderly (>75 y) weak-alpha & burst suppression trap (F 82 y, Schnider, older-brain phenotype): attenuated
+  low-amplitude alpha (~9 dB lower, ~1 Hz slower; Purdon et al., Br J Anaesth 2015, PMID 26174300) at Ce 3.5 µg/ml with mid-50s
+  BIS, then a standard adult step-up to Ce 4.8 µg/ml triggers burst suppression (SR > 0%, flat raw EEG epochs) even while BIS
+  lags or reads in the 30s–40s (Bruhn et al. 2000), followed by dose reduction to Ce 3.4 µg/ml and emergence.
+- `bilatasym` Bilateral hemispheric asymmetry (M 68 y, Schnider Ce 3.5 µg/ml, auto-opens 4-channel bilateral sensor view):
+  symmetric bilateral GA baseline, then right carotid cross-clamp causes right-hemispheric alpha loss, slowing and ASYM > 20%
+  toward Left while Left remains reassuring, followed by shunt/unclamping recovery and symmetric emergence.
+- Synthetic teaching simulation only — not validated clinical device output or dosing advice.
 - In both combination cases the propofol TCI line stays live, and the ketamine and dex lines can be changed during the case.
 - Expected directions (checked by `test/workshop-cases.e2e.mjs`): maintenance BIS 40-60; incision alpha dip, then SEF95 and BIS
   up; treatment brings them back; ketamine raises BIS and SEF95 with weaker alpha; emergence BIS above 75-80.
@@ -111,15 +123,16 @@ reading the DSA and SEF95 with the number hidden. Files: `workshop.js`, `pump.js
 
 ## Quiz and workshop banners (`quiz.js`, `&quiz=1`, `?workshop=1`)
 
-- The **Quiz** key in the case strip (or `&quiz=1`) runs the chosen case blinded, with the pump panel and the anaesthetic
-  choice hidden. At each checkpoint (three a case, in `QUIZ`) the case pauses and a card asks: depth or phase (awake or
-  lightly sedated / general anaesthesia / too deep / lightening or emerging), most likely agent (propofol / sevoflurane /
-  propofol with ketamine / propofol with dexmedetomidine) and whether an arousal response is present. Check answers marks each, shows the hidden BIS and SEF95
-  and a teaching note; Continue resumes. The case ends with "You scored n of 9" and Play again. Turning the quiz on mid-case
-  restarts the case. In the quiz the case menu shows neutral names (Case A to D, letters shuffled each time the quiz is
-  turned on, so a letter gives no drug away); "Case B is Propofol TCI" shows after Check answers (until Continue) and when
-  the case ends. After Check answers the pump panel (all three drug lines) shows until Continue. Focus goes to the card
-  heading, not the first answer.
+- The **Quiz** key in the case strip (or `&quiz=1`) runs the chosen case blinded, with the pump panel, anaesthetic choice and
+  main-page overlay disclosures hidden. At each checkpoint (three a case, in `QUIZ`) the case pauses and a card asks three
+  questions: for the four drug cases, depth or phase, most likely agent and arousal response; for the three blinded trap cases
+  (`emgtrap`, `elderbs`, `bilatasym`), depth or phase, primary EEG/monitor pattern (clean symmetric EEG, EMG/diathermy artefact,
+  weak alpha/suppression, or hemispheric asymmetry) and best immediate clinical step. Check answers marks each, shows the hidden
+  BIS (plus R BIS and ASYM in bilateral mode, SR during suppression, or EMG/SQI during artefact), SEF95 and a teaching note;
+  Continue resumes. The case ends with "You scored n of 9" and Play again. Turning the quiz on mid-case restarts the case. In
+  the quiz the case menu shows neutral names (Case A to G, letters shuffled each time the quiz is turned on, so a letter gives
+  no case away); "Case B is …" shows after Check answers (until Continue) and when the case ends. After Check answers the pump
+  panel (all three drug lines) shows until Continue. Focus goes to the card heading, not the first answer.
 - Locks (QA pass, 25 Nov 2026), so the answer cannot be peeked or the question skipped: while a checkpoint asks, Reveal and
   the Blind key do nothing; while the card is open (question or answer), play / pause, the speed keys and slider, the
   timeline, the case menu and the Quiz key are disabled; in a quiz case Induce, Emerge and the timeline are disabled. Outside
@@ -142,6 +155,15 @@ reading the DSA and SEF95 with the number hidden. Files: `workshop.js`, `pump.js
 - Opening a generated deep link restores the exact case, blinded state, bilateral sensor toggle (`?bi=1` on both `/workshop/` and `/`), and quiz start mode on load. Share stays available before quiz start and is disabled during a running quiz case (including checkpoints) so it cannot expose the active case.
 - Precached by `workshop/sw.js` (`tools/gen-workshop.py`) so QR generation keeps working offline.
 - Tests: `test/share.test.mjs` (URL round-trips and independent SVG QR decoding / Reed-Solomon verification) and `test/workshop-share.e2e.mjs` (Playwright E2E round-trips, SVG QR rendering, Copy link, zero external requests, responsive touch targets).
+
+## Pin epoch comparison tray (`pin-compare.js`, `pin-compare.css`)
+
+- An opt-in, collapsible **Pin epoch** button in the monitor toolbar (on `/` and `/workshop/`, strictly outside all monitor bezels) captures up to 4 static snapshots of the recent 90 s DSA strip (with frozen SEF95/MF overlays), 4 s raw EEG trace, elapsed timestamp, and key metrics (SEF95, MF, EMG, SR, and BIS only when unblinded).
+- Starts collapsed and empty by default so monitor faces and teaching-slide framing remain unchanged on initial load.
+- Blind-mode protection: when pinned while blinded, numeric BIS is stripped at capture time and rendered as `••`; turning blinded mode on also masks BIS on existing cards while blinded so pinning never leaks a hidden BIS.
+- Quiz lock: automatically clears any pre-quiz pins and hides/disables the button and tray while a scripted workshop quiz case is active.
+- Precached by `workshop/sw.js` (`tools/gen-workshop.py`) for offline use.
+- Tests: `test/pin-compare.check.mjs` (unit checks) and `test/pin-compare.e2e.mjs` (Playwright E2E covering pinning, static freeze, blind masking, quiz lock, removal/clear/collapse, and responsive layout 320–1366 px).
 
 ## Workshop page (`/workshop/`, 25 Nov 2026)
 

@@ -9,31 +9,50 @@ const TL={snaps:[],step:30,max:0,events:[],key:'',busy:false,t0:null};
 function tlCloneEng(e,mods){const m=e.mods;e.mods=null;let c;try{c=structuredClone(e);}finally{e.mods=m;}return c;}
 function tlEng(c,mods){const e=Object.assign(Object.create(Engine.prototype),structuredClone(c));e.mods=mods;return e;}
 // one channel's state (the left one is the page's own variables; swapCh() puts the right one there)
-function tlChan(){return {eng:tlCloneEng(eng),sup:sup.slice(),bisS,lastSef,lastMf,produced,tim:Object.assign({},tim),artH:artH.slice(),bcH:bcH.slice(),rawH:rawH.slice(),
- sefH:sefH.slice(),mfH:mfH.slice(),prevSup,isoN,outN,outV,sefAge,lastN:HIST.length?HIST[HIST.length-1].n:-1};}
-function tlSetChan(s,m){eng=tlEng(s.eng,m);SIG=[];EYE=[];sup=s.sup.slice();bisS=s.bisS;lastSef=s.lastSef;lastMf=s.lastMf;produced=s.produced;tim=Object.assign({},s.tim);
+function tlChan(full){const c={eng:tlCloneEng(eng),sup:sup.slice(),bisS,lastSef,lastMf,produced,tim:Object.assign({},tim),artH:artH.slice(),bcH:bcH.slice(),rawH:rawH.slice(),
+ sefH:sefH.slice(),mfH:mfH.slice(),prevSup,isoN,outN,outV,sefAge,lastN:HIST.length?HIST[HIST.length-1].n:-1};
+ if(full){c.sig=SIG.slice();c.eye=EYE.slice();c.dsig=DSIG.slice();c.dProduced=dProduced;c.deng=deng?tlCloneEng(deng):null;c.hist=HIST.slice();}
+ return c;}
+function tlSetChan(s,m){eng=tlEng(s.eng,m);SIG=s.sig?s.sig.slice():[];EYE=s.eye?s.eye.slice():[];
+ if(s.dsig){DSIG=s.dsig.slice();dProduced=s.dProduced;deng=s.deng?tlEng(s.deng,m):null;}
+ sup=s.sup.slice();bisS=s.bisS;lastSef=s.lastSef;lastMf=s.lastMf;produced=s.produced;tim=Object.assign({},s.tim);
  artH=s.artH.slice();bcH=s.bcH.slice();rawH=s.rawH.slice();sefH=s.sefH.slice();mfH=s.mfH.slice();prevSup=s.prevSup;isoN=s.isoN;outN=s.outN;outV=s.outV;sefAge=s.sefAge;
- while(HIST.length&&HIST[HIST.length-1].n>s.lastN)HIST.pop();COLS=HIST.slice(-COLMAX);}
+ if(s.hist){HIST=s.hist.slice();}else{while(HIST.length&&HIST[HIST.length-1].n>s.lastN)HIST.pop();}
+ COLS=HIST.slice(-COLMAX);}
 // the drug controls as they were
-function tlUi(){return {mode,drug,lastSingle,selectedMix,selectedMixVariant,learningFocus,exampleChoice:$('exampleChoice')?.value||'alpha',dv:$('depth').value,mix:Object.assign({},mix),mods:{elderly:mods.elderly,age:mods.age,emg:mods.emg,diathermy:mods.diathermy,blink:mods.blink,warmer:mods.warmer,n2oTrans:mods.n2oTrans,hypothermia:mods.hypothermia,ecg:mods.ecg,nmbMode:mods.nmbMode,caseLen:mods.caseLen,asym:mods.asym}};}
+function tlUi(){return {mode,drug,lastSingle,selectedMix,selectedMixVariant,learningFocus,exampleChoice:$('exampleChoice')?.value||'alpha',dv:$('depth').value,mix:Object.assign({},mix),mods:{elderly:mods.elderly,age:mods.age,emg:mods.emg,diathermy:mods.diathermy,blink:mods.blink,warmer:mods.warmer,n2oTrans:mods.n2oTrans,hypothermia:mods.hypothermia,ecg:mods.ecg,nmbMode:mods.nmbMode,caseLen:mods.caseLen,asym:mods.asym},caseOwned:typeof caseOwnedMods!=='undefined'?Object.assign({},caseOwnedMods):null};}
 function tlSetUi(u){learningFocus=u.learningFocus??null;const choice=u.exampleChoice||'alpha';$('exampleChoice').value=choice;$('exampleLabel').textContent=EEG_LESSONS[choice].label;document.querySelectorAll('[name=eegPattern]').forEach(el=>el.checked=el.value===choice);const m=u.mods;mods.elderly=!!m.elderly;mods.age=m.age??null;mods.n2oTrans=!!m.n2oTrans;mods.hypothermia=!!m.hypothermia;mods.ecg=!!m.ecg;$('mElder').checked=mods.elderly;for(const [k,id] of SMODS){mods[k]=!!m[k];$(id).checked=mods[k];}mods.warmer=!!m.warmer;if(typeof syncClinicalStates==='function')syncClinicalStates();
- if(m.caseLen)setCase(m.caseLen);if(m.asym!=null&&typeof setAsym==='function')setAsym(m.asym);setNmb(m.nmbMode||'auto');
+ if(m.caseLen)setCase(m.caseLen);if(m.asym!=null&&typeof setAsym==='function')setAsym(m.asym);setNmb(m.nmbMode||'auto');if(u.caseOwned&&typeof caseOwnedMods!=='undefined')Object.assign(caseOwnedMods,u.caseOwned);
  selectedMix=u.selectedMix||'tiva';selectedMixVariant=u.selectedMixVariant??MIX_LESSONS[selectedMix].initial;Object.assign(mix,u.mix);$('depth').value=u.dv;lastSingle=u.lastSingle;
  if(u.mode==='mix'){showMode('mix');drug='mix';depth=mix;syncMix();applyTarget();}else setDrug(u.drug);}
 function tlSnap(){const L=tlChan();swapCh();let Rr;try{Rr=tlChan();}finally{swapCh();}
  TL.snaps.push({t:simT,L,R:Rr,nm:Object.assign({},nm),story:story?Object.assign({},story):null,ui:tlUi(),pump:typeof pumpSave==='function'?pumpSave():null});
  if(TL.snaps.length>600)TL.snaps.splice(1,1);} // about 5 h; the first save point (the start of the case) is kept
+function tlCaptureExact(){const L=tlChan(true);swapCh();let Rr;try{Rr=tlChan(true);}finally{swapCh();}
+ return {exact:true,t:simT,dispT,dispKey:dispKey?dispKey.slice():null,L,R:Rr,nm:Object.assign({},nm),
+  story:story?Object.assign({},story):null,ui:tlUi(),pump:typeof pumpSave==='function'?pumpSave():null,
+  pumpHist:typeof PUMP!=='undefined'?PUMP.hist.slice():[],events:TL.events.slice(),snaps:TL.snaps.slice()};}
 // with the TCI pump on, the mix changes every step: mark the pump's settings instead
-function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.age??'',mods.emg,mods.diathermy,mods.blink,mods.n2oTrans,mods.hypothermia,mods.ecg,mods.nmbMode].join();}
+function tlKey(){return drug+'|'+(typeof PUMP!=='undefined'&&PUMP.on?'pump|'+pumpKey():JSON.stringify(depth))+'|'+[mods.elderly,mods.age??'',mods.emg,mods.diathermy,mods.blink,mods.n2oTrans,mods.hypothermia,mods.ecg,mods.nmbMode,mods.asym||''].join();}
 // called by app.js's frame loop after each step: save points, drug-change marks on the bar
 // wait until synchronous scripts (pump.js, ws-page.js) finish loading before taking the first snapshot
 function tlTick(){if(TL.busy||typeof document!=='undefined'&&document.readyState==='loading')return;if(TL.t0==null){TL.t0=simT;tlSnap();}
  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();
  const k=tlKey();if(k!==TL.key){if(TL.key)TL.events.push(simT);TL.key=k;}
  if(simT>TL.max)TL.max=simT;const now=performance.now();if(!(now-TL._d<250)){TL._d=now;tlDraw();}}
-// run the simulation on by `secs` seconds of simulated time, in 1 s steps (no screen updates in between)
-function tlRun(secs){for(let s=0;s<secs;s++){const need=Math.floor((simT+1)*FS)-Math.floor(simT*FS);simT+=1;nmStep(1);if(typeof pumpStep==='function')pumpStep(1);step(need);stepR(need);runStory();
-  const last=TL.snaps[TL.snaps.length-1];if(simT-last.t>=TL.step)tlSnap();}
+// run the simulation on by `secs` seconds of simulated time, aligned to TL.t0 integer seconds (no screen updates in between)
+function tlRun(secs){if(!(secs>0))return;
+ const base=TL.t0??0,endT=simT+secs;
+ while(simT<endT-1e-9){
+  const nextInt=base+Math.floor(simT-base+1e-9)+1;
+  let nextT=Math.min(endT,nextInt);
+  const cpStop=typeof qzNextTarget==='function'?qzNextTarget(simT,nextT,false):null;
+  if(cpStop!=null&&cpStop<nextT)nextT=cpStop;
+  const h=nextT-simT,need=Math.floor(nextT*FS)-Math.floor(simT*FS);
+  simT=nextT;nmStep(h);if(typeof pumpStep==='function')pumpStep(h);step(need);stepR(need);runStory();
+  if(typeof qzCaptureDue==='function')qzCaptureDue();
+  const last=TL.snaps[TL.snaps.length-1];if(last&&simT-last.t>=TL.step-1e-9)tlSnap();
+ }
  if(typeof pumpRead==='function')pumpRead();}
 function tlAfter(){dirty=true;
  // marks made in the dropped part of the case go too
@@ -43,22 +62,68 @@ function tlAfter(){dirty=true;
  try{if(typeof PV!=='undefined'){PV.wv=null;PV.dirty=true;}}catch(e){}
  try{snapshotEx();}catch(e){}
  try{if(typeof pumpRead==='function')pumpRead();}catch(e){}
+ try{if(typeof wsEventsSync==='function')wsEventsSync();}catch(e){}
+ if(typeof pumpUI==='function'&&typeof PUMP!=='undefined'&&PUMP.on)pumpUI();
  TL.key=tlKey();tlDraw();}
-// jump to sim time T (seconds); back: restore and run on to T; forward: run on. Long runs go in slices so the page stays alive.
-function tlJump(T){if(TL.busy||TL.lock)return; // TL.lock: the workshop quiz (quiz.js)
-T=Math.round(T);const lo=TL.snaps.length?TL.snaps[0].t:simT;T=Math.max(lo,T);if(Math.abs(T-simT)<1)return;
+function tlSyncPause(state){paused=!!state;const p=$('pause');
+ if(p){p.setAttribute('aria-pressed',String(paused));if(typeof syncPlayback==='function')syncPlayback();else p.textContent=paused?'Resume':'Pause';}}
+function tlRestoreExact(s,opts){if(!s||!s.exact||TL.busy)return false;
+ const bypassLock=!!(opts&&opts.bypassLock);
+ if(TL.lock&&!bypassLock)return false;
+ const pauseAfter=opts&&typeof opts.pause==='boolean'?opts.pause:null;
+ const restore=opts&&opts.restore?opts.restore:null;
+ const silent=!!(opts&&opts.silent);
+ TL.busy=true;const wasPaused=paused;paused=true;
+ stopStory();tlSetUi(s.ui);
+ tlSetChan(s.L,mods);swapCh();try{tlSetChan(s.R,modsR);}finally{swapCh();}
+ simT=s.t;if(s.dispT!=null)dispT=s.dispT;if(s.dispKey)dispKey=s.dispKey.slice();
+ if(typeof PUMP!=='undefined'&&s.pumpHist)PUMP.hist=s.pumpHist.slice();
+ if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();if(typeof pumpTrim==='function')pumpTrim();}}
+ Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
+ const srcSnaps=restore&&restore.snaps&&restore.snaps.length?restore.snaps:(s.snaps||TL.snaps);
+ TL.snaps=srcSnaps.filter(x=>x.t<=simT+1e-9);
+ if(!TL.snaps.length||Math.abs(TL.snaps[TL.snaps.length-1].t-simT)>0.01)tlSnap();
+ const srcEvents=s.events||(restore&&restore.events)||TL.events;
+ TL.events=srcEvents.filter(t=>t<=simT+1e-9);
+ if(restore&&restore.max>TL.max)TL.max=restore.max;
+ if(typeof ADV!=='undefined'&&ADV.review)ADV.review=null;
+ $('storyCap').textContent='';
+ TL.busy=false;
+ tlSyncPause(pauseAfter!=null?pauseAfter:wasPaused);
+ tlAfter();
+ try{if(mon.skin==='advance'&&typeof advTick==='function'&&ADV.built)advTick(true);}catch(e){}
+ try{if(typeof readouts==='function')readouts();}catch(e){}
+ try{if(typeof psdDraw==='function')psdDraw();}catch(e){}
+ try{if(typeof wsEventsSync==='function')wsEventsSync();}catch(e){}
+ try{if(typeof wsAlphaUI==='function')wsAlphaUI();}catch(e){}
+ if(!silent&&typeof TL.onJump==='function')TL.onJump(simT);
+ if(opts&&typeof opts.onDone==='function')opts.onDone(simT);
+ return true;}
+// jump to sim time T (seconds); exact snapshot restore when opts.snap is provided; otherwise back: restore and run on to T; forward: run on.
+// opts: { pause?: boolean, onDone?: (T: number) => void, snap?: exactSnap, restore?: { snaps, events, max, histL, histR, pumpHist } }
+function tlJump(T,opts){if(opts&&opts.snap&&opts.snap.exact)return tlRestoreExact(opts.snap,opts);
+ if(TL.busy||TL.lock)return false; // TL.lock: the workshop quiz (quiz.js)
+ const pauseAfter=opts&&typeof opts.pause==='boolean'?opts.pause:null;
+ const restore=opts&&opts.restore&&opts.restore.snaps&&opts.restore.snaps.length?opts.restore:null;
+ const snaps=restore?restore.snaps:TL.snaps;
+ const base=TL.t0??0;T=base+Math.round(T-base);const lo=snaps.length?snaps[0].t:simT;T=Math.max(lo,T);
+ if(!restore&&Math.abs(T-simT)<1){if(pauseAfter!=null)tlSyncPause(pauseAfter);tlAfter();if(opts&&typeof opts.onDone==='function')opts.onDone(T);return true;}
  TL.busy=true;const wasPaused=paused;paused=true;tlBusyUI(true);
- const finish=()=>{TL.busy=false;paused=wasPaused;tlBusyUI(false);tlAfter();if(typeof TL.onJump==='function')TL.onJump(T);}; // onJump: the quiz skips checkpoints it passed
- if(T<simT){let i=TL.snaps.length-1;while(i>0&&TL.snaps[i].t>T-20)i--;const s=TL.snaps[i];
+ const finish=()=>{TL.busy=false;tlSyncPause(pauseAfter!=null?pauseAfter:wasPaused);tlBusyUI(false);tlAfter();if(typeof TL.onJump==='function')TL.onJump(T);if(opts&&typeof opts.onDone==='function')opts.onDone(T);}; // onJump: the quiz skips checkpoints it passed
+ if(restore||T<simT){let i=snaps.length-1;while(i>0&&snaps[i].t>T-20)i--;const s=snaps[i];
   stopStory();tlSetUi(s.ui);
+  if(restore){if(restore.histL)HIST=restore.histL.filter(c=>c.n<=s.L.lastN);if(restore.histR)R.HIST=restore.histR.filter(c=>c.n<=s.R.lastN);}
   tlSetChan(s.L,mods);swapCh();try{tlSetChan(s.R,modsR);}finally{swapCh();}
   if(drug==='mix'){eng.d=depth;R.eng.d=depth;}
   simT=s.t; // pumpLoad/pumpTrim trim concentration history at the restored time
+  if(restore&&restore.pumpHist&&typeof PUMP!=='undefined')PUMP.hist=restore.pumpHist.filter(h=>h.t<=simT);
   if(typeof pumpLoad==='function'){if(s.pump)pumpLoad(s.pump);else{pumpOff();if(typeof pumpTrim==='function')pumpTrim();}}Object.assign(nm,s.nm);story=s.story?Object.assign({},s.story):null;if(story)storyButtonUI('Stop demonstration');
-  TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);$('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)
- let left=Math.round(T-simT);const total=Math.max(1,left);
- const slice=()=>{const n=Math.min(left,60);tlRun(n);left-=n;tlDraw();const tn=$('tNow');tn._t=null;tn.textContent=`${Math.round(100*(1-left/total))}%`;if(left>0)setTimeout(slice,0);else finish();};
- slice();}
+  if(restore){TL.snaps=snaps.slice(0,i+1);TL.events=restore.events?restore.events.filter(t=>t<=simT):[];if(restore.max>TL.max)TL.max=restore.max;}
+  else{TL.snaps.length=i+1;TL.events=TL.events.filter(t=>t<=simT);}
+  $('storyCap').textContent='';} // a rewound caption would be stale (QA pass, 25 Nov 2026)
+ let left=Math.max(0,T-simT);const total=Math.max(1,left);
+ const slice=()=>{const n=Math.min(left,60);tlRun(n);left=Math.max(0,T-simT);tlDraw();const tn=$('tNow');tn._t=null;tn.textContent=`${Math.round(100*(1-left/total))}%`;if(left>1e-6)setTimeout(slice,0);else finish();};
+ slice();return true;}
 // ----- the bar -----
 function tlFmt(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60,p=n=>String(n).padStart(2,'0');return (h?h+':'+p(m):String(m))+':'+p(x);}
 function tlDraw(){const cv=$('tCv');if(!cv||TL.t0==null)return;const w=cv.clientWidth||300,h=cv.clientHeight||28,dpr=Math.min(2,window.devicePixelRatio||1);

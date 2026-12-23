@@ -56,7 +56,7 @@ try{
  await page.locator('#quizForm input[name=q_arousal][value="0"]').click();await page.locator('#quizCheck').click();
  assert.match(await page.textContent('#quizTitle'),/Checkpoint 1: 3 of 3/);
  const ev=await page.textContent('#quizEvents');assert.match(ev,/Awake baseline/);assert.match(ev,/Relaxant given/);
- assert.match(await page.textContent('#quizCase'),/^Case [A-D] is Propofol TCI/);
+ assert.match(await page.textContent('#quizCase'),/^Case [A-G] is Propofol TCI/);
  assert.ok(await page.locator('#revealBtn').isEnabled(),'Reveal usable again once answered');assert.ok(await page.locator('#pumpCtl').isVisible(),'the answer shows the pump');
  assert.ok(await page.locator('#pause').isDisabled(),'still waiting for Continue');
  for(const control of await page.locator('#pumpCtl :is(button, input, select)').all()){

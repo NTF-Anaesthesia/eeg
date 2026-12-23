@@ -122,13 +122,13 @@ const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAt
   }
   dirty=true;wsEventsSync();});
  evEmg.addEventListener('click',()=>{if(evEmg.disabled||wsEventsLocked()||TL.busy)return;
-  mods.emg=!mods.emg;if($('mEmg'))$('mEmg').checked=mods.emg;
+  mods.emg=!mods.emg;if(typeof ownCaseMod==='function')ownCaseMod('emg',false);if($('mEmg'))$('mEmg').checked=mods.emg;
   applyTarget();if(mods.emg&&paused)$('pause').click();
   if(mods.emg)setCap(mods.nmbMode==='on'||mods.nmb?WS_EV_CAP.emgNmb:WS_EV_CAP.emg);
   else{clrCap(WS_EV_CAP.emg);clrCap(WS_EV_CAP.emgNmb);}
   dirty=true;wsEventsSync();});
  evDia.addEventListener('click',()=>{if(evDia.disabled||wsEventsLocked()||TL.busy)return;
-  mods.diathermy=!mods.diathermy;if($('mDia'))$('mDia').checked=mods.diathermy;
+  mods.diathermy=!mods.diathermy;if(typeof ownCaseMod==='function')ownCaseMod('diathermy',false);if($('mDia'))$('mDia').checked=mods.diathermy;
   applyTarget();if(mods.diathermy&&paused)$('pause').click();
   if(mods.diathermy)setCap(WS_EV_CAP.dia);else clrCap(WS_EV_CAP.dia);
   dirty=true;wsEventsSync();});
@@ -160,7 +160,9 @@ const wsEventsLocked=()=>typeof qzRunning==='function'&&qzRunning()||typeof qzAt
 function wsRow(){const st=workspace.querySelector('.screens');if(!st)return;
  if(workspace.classList.contains('presenting')||innerHeight<=540||matchMedia('(orientation:portrait),(max-width:639px)').matches){if(workspace.style.getPropertyValue('--ws-row')){workspace.style.removeProperty('--ws-row');scheduleFit();}return;}
  const psd=document.getElementById('psdPanel'),psdH=psd&&!psd.hidden?psd.offsetHeight+12:0;
- const v=Math.round(Math.max(psdH?260:300,Math.min(1100,innerHeight-(st.getBoundingClientRect().top+scrollY)-12-psdH)))+'px';
+ const pin=document.getElementById('pinTray'),pinH=pin&&!pin.hidden?pin.offsetHeight+12:0;
+ const extraH=psdH+pinH;
+ const v=Math.round(Math.max(extraH?260:300,Math.min(1100,innerHeight-(st.getBoundingClientRect().top+scrollY)-12-extraH)))+'px';
  if(workspace.style.getPropertyValue('--ws-row')!==v){workspace.style.setProperty('--ws-row',v);scheduleFit();}}
 addEventListener('resize',wsRow);addEventListener('load',wsRow);document.addEventListener('fullscreenchange',()=>setTimeout(wsRow,50));
 new MutationObserver(()=>setTimeout(wsRow,0)).observe(workspace,{attributes:true,attributeFilter:['class']});

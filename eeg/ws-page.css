@@ -65,6 +65,20 @@ body.ws-page{
 .ws-page .share-head h2{color:var(--n-navy);font-family:var(--n-font)}
 .ws-page .share-copy{background:var(--n-navy);border-color:var(--n-navy);font:700 16px/1 var(--n-font)}
 .ws-page .share-copy:hover{background:var(--n-navy-hover);border-color:var(--n-navy-hover)}
+.ws-page .shortcuts-dialog{border-radius:0;border-top:6px solid var(--n-navy)}
+.ws-page .shortcuts-head h2{color:var(--n-navy);font-family:var(--n-font)}
+.ws-page .shortcuts-row kbd{border-color:#7a8594;color:var(--n-navy)}
+/* Keep the workshop toolbar on one row with zero title wrap / monitor shift across 1101-1280px (landscape iPad / narrow desktop),
+   and zero horizontal overflow at 651-740px. */
+@media (min-width:651px) and (max-width:740px),(min-width:1101px) and (max-width:1280px){
+ .ws-page .demo-toolbar{gap:2px}
+ .ws-page #advanceChannels{gap:4px;padding-inline:0 6px}
+ .ws-page #settingsButton{margin-left:0}
+}
+@media (min-width:1101px) and (max-width:1280px){
+ .ws-page #monitor .monhead{gap:8px}
+ .ws-page #channelChoice button{padding:8px 8px}
+}
 .ws-page #monitor.presenting .ws-strip{display:flex;margin:0;padding:0 0 6px}
 .ws-page #monitor.presenting .ws-banner{padding:8px 0 6px}
 .ws-page #monitor.presenting .ws-logo img{height:64px}
@@ -255,6 +269,14 @@ body.ws-page{
 .ws-page .ws-qcard .quiz-events ul{margin:4px 0 0;padding-left:18px}
 @media (min-width:1101px),(orientation:landscape) and (min-width:640px){
  .ws-page #monitor .ws-qcard fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* iPad landscape (touch): tighten card chrome slightly so 3 four-option questions fit without scrolling (all targets >= 44 px) */
+@media (orientation:landscape) and (min-width:640px) and (max-height:1050px) and (max-width:1366px) and (pointer:coarse){
+ .ws-page #monitor .quiz-card.ws-qcard{padding:8px 10px}
+ .ws-page .ws-qcard .quiz-lead{font-size:14px;line-height:1.2}
+ .ws-page .ws-qcard fieldset{margin-top:2px}
+ .ws-page .ws-qcard .quiz-actions{margin-top:4px}
+ .ws-page .ws-qcard .quiz-actions button{min-height:44px}
 }
 /* phone landscape: the column is short; two answers a row still, smaller text */
 @media (orientation:landscape) and (max-height:540px){.ws-page .ws-qcard label{font-size:15px}.ws-page .ws-qcard .quiz-lead{display:none}}
