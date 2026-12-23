@@ -156,6 +156,15 @@ reading the DSA and SEF95 with the number hidden. Files: `workshop.js`, `pump.js
 - Precached by `workshop/sw.js` (`tools/gen-workshop.py`) so QR generation keeps working offline.
 - Tests: `test/share.test.mjs` (URL round-trips and independent SVG QR decoding / Reed-Solomon verification) and `test/workshop-share.e2e.mjs` (Playwright E2E round-trips, SVG QR rendering, Copy link, zero external requests, responsive touch targets).
 
+## Pin epoch comparison tray (`pin-compare.js`, `pin-compare.css`)
+
+- An opt-in, collapsible **Pin epoch** button in the monitor toolbar (on `/` and `/workshop/`, strictly outside all monitor bezels) captures up to 4 static snapshots of the recent 90 s DSA strip (with frozen SEF95/MF overlays), 4 s raw EEG trace, elapsed timestamp, and key metrics (SEF95, MF, EMG, SR, and BIS only when unblinded).
+- Starts collapsed and empty by default so monitor faces and teaching-slide framing remain unchanged on initial load.
+- Blind-mode protection: when pinned while blinded, numeric BIS is stripped at capture time and rendered as `••`; turning blinded mode on also masks BIS on existing cards while blinded so pinning never leaks a hidden BIS.
+- Quiz lock: automatically clears any pre-quiz pins and hides/disables the button and tray while a scripted workshop quiz case is active.
+- Precached by `workshop/sw.js` (`tools/gen-workshop.py`) for offline use.
+- Tests: `test/pin-compare.check.mjs` (unit checks) and `test/pin-compare.e2e.mjs` (Playwright E2E covering pinning, static freeze, blind masking, quiz lock, removal/clear/collapse, and responsive layout 320–1366 px).
+
 ## Workshop page (`/workshop/`, 25 Nov 2026)
 
 - eeg.anantf.com/workshop/ (`workshop/index.html`, generated from the main page's monitor section; `ws-page.js`,
